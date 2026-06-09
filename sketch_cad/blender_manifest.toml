@@ -1,0 +1,17 @@
+schema_version = "1.0.0"
+
+id = "sketch_cad"
+version = "0.1.0"
+name = "Sketch CAD"
+tagline = "Sketch 2D parametrici con vincoli, stile CAD"
+maintainer = "Andrew"
+type = "add-on"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+blender_version_min = "5.1.0"
+
+tags = ["3D View", "Modeling"]
+
+# Dallo Slice 3 (solver py-slvs):
+# wheels = ["./wheels/py_slvs-<ver>-cp313-cp313-win_amd64.whl"]

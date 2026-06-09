@@ -1,1 +1,57 @@
 # blender-addons
+
+Suite di addon (extensions) per Blender 5.1+. Una cartella = una extension
+autocontenuta con il proprio `blender_manifest.toml`.
+
+## Requisiti
+
+- Blender 5.1+ con `blender` nel PATH (Python embedded 3.13)
+
+## Struttura
+
+```
+blender-addons/
+├── tools/              # script di sviluppo (mai inclusi negli zip)
+│   ├── build.ps1       # validate + build di tutte le extensions → dist/
+│   └── smoke_test.py   # test headless di registrazione
+├── dist/               # zip generati (ignorato da git)
+└── sketch_cad/         # addon: sketch 2D parametrici stile CAD
+```
+
+## Addon
+
+| Addon | Stato | Descrizione |
+|---|---|---|
+| `sketch_cad` | Slice 0 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
+
+## Sviluppo
+
+### Setup one-time: repo locale in Blender
+
+*Edit → Preferences → Get Extensions → Repositories → ＋ → Local Repository*,
+con **Custom Directory** puntata alla root di questo repo. Ogni cartella con un
+manifest valido appare come extension installata *in-place*: dopo una modifica
+al codice basta disabilitare/riabilitare l'extension (o riavviare Blender).
+
+### Smoke test headless
+
+```powershell
+blender --background --factory-startup --python-exit-code 1 --python tools/smoke_test.py
+```
+
+### Build degli zip
+
+```powershell
+.\tools\build.ps1               # tutti gli addon → dist/
+.\tools\build.ps1 sketch_cad    # uno solo
+```
+
+## Roadmap sketch_cad
+
+- [x] **Slice 0** — scheletro installabile + build + smoke test
+- [ ] **Slice 1** — "New Sketch" su piano XY, tool linea modale, overlay GPU, persistenza nel .blend
+- [ ] **Slice 2** — profili chiusi → estrusione Geometry Nodes parametrica
+- [ ] **Slice 3** — solver py-slvs (wheel cp313) + vincoli base (coincident, horizontal/vertical, distance)
+- [ ] **Slice 4** — quote editabili con input numerico
+- [ ] **Slice 5** — archi, cerchi, snapping evoluto, trim
+- [ ] **Slice 6** — sketch su faccia di mesh esistente + cut/join booleani
