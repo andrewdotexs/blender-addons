@@ -7,6 +7,8 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 
 from dataclasses import dataclass
 
+from .constraints import COINCIDENT, TYPES, Constraint
+
 
 @dataclass
 class Point:
@@ -28,6 +30,7 @@ class SketchModel:
     def __init__(self):
         self.points: dict[int, Point] = {}
         self.lines: dict[int, Line] = {}
+        self.constraints: dict[int, Constraint] = {}
         self.next_id: int = 1
 
     def _new_id(self) -> int:
@@ -65,6 +68,33 @@ class SketchModel:
         lid = self._new_id()
         self.lines[lid] = Line(lid, a, b)
         return lid
+
+    def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
+        """Aggiunge un vincolo e ne ritorna l'id.
+
+        Per COINCIDENT a e b sono id di punti; per gli altri tipi a è
+        l'id della linea vincolata. Un duplicato esatto (stesso tipo
+        sulle stesse entità) ritorna l'id del vincolo esistente.
+        """
+        if ctype not in TYPES:
+            raise ValueError(f"Tipo vincolo sconosciuto: {ctype}")
+        if ctype == COINCIDENT:
+            if a not in self.points or b not in self.points:
+                raise KeyError(f"Punto inesistente: {a if a not in self.points else b}")
+            if a == b:
+                raise ValueError("COINCIDENT richiede due punti distinti")
+        else:
+            if a not in self.lines:
+                raise KeyError(f"Linea inesistente: {a}")
+        for c in self.constraints.values():
+            if c.type == ctype and {c.a, c.b} == {a, b}:
+                return c.id
+        cid = self._new_id()
+        self.constraints[cid] = Constraint(cid, ctype, a, b, value)
+        return cid
+
+    def remove_constraint(self, cid: int) -> None:
+        self.constraints.pop(cid, None)
 
     def closest_point(self, u: float, v: float, max_dist: float) -> int | None:
         """Id del punto più vicino a (u, v) entro max_dist, o None."""

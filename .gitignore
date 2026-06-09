@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Wheels bundled nelle extensions Blender (eccezione al template Python sopra)
+!*/wheels/

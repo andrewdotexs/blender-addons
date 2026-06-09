@@ -2,11 +2,9 @@
 
 import bpy
 import gpu
-from bpy_extras import view3d_utils
 from mathutils import Vector
-from mathutils.geometry import intersect_line_plane
 
-from .. import convert, overlay, props
+from .. import convert, overlay, pick, props
 
 SNAP_PX = 12.0  # raggio di aggancio agli endpoint esistenti, in pixel
 
@@ -69,50 +67,15 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _update_preview(self, context, event):
-        self.preview_co = self._mouse_to_plane(context, event)
+        self.preview_co = pick.mouse_to_plane(context, event, self.obj)
         self.snap_pid = None
         if self.preview_co is not None:
-            self.snap_pid = self._find_snap(context, event)
+            self.snap_pid = pick.point_under_mouse(
+                context, event, self.obj, self.model, SNAP_PX)
             if self.snap_pid is not None:
                 p = self.model.points[self.snap_pid]
                 self.preview_co = (p.u, p.v)
         context.area.tag_redraw()
-
-    def _mouse_to_plane(self, context, event):
-        """Proietta il mouse sul piano XY locale dello sketch → (u, v) o None."""
-        region = context.region
-        rv3d = context.region_data
-        coord = (event.mouse_region_x, event.mouse_region_y)
-        origin = view3d_utils.region_2d_to_origin_3d(region, rv3d, coord)
-        direction = view3d_utils.region_2d_to_vector_3d(region, rv3d, coord)
-
-        mw = self.obj.matrix_world
-        plane_co = mw.translation
-        plane_no = mw.col[2].to_3d().normalized()
-        hit = intersect_line_plane(origin, origin + direction, plane_co, plane_no)
-        if hit is None or (hit - origin).dot(direction) <= 0.0:
-            return None  # vista parallela al piano, o piano dietro la camera
-        local = mw.inverted() @ hit
-        return (local.x, local.y)
-
-    def _find_snap(self, context, event):
-        """Id del punto del modello entro SNAP_PX pixel dal mouse, o None."""
-        region = context.region
-        rv3d = context.region_data
-        mouse = Vector((event.mouse_region_x, event.mouse_region_y))
-        mw = self.obj.matrix_world
-        best = None
-        best_d = SNAP_PX
-        for p in self.model.points.values():
-            world = mw @ Vector((p.u, p.v, 0.0))
-            screen = view3d_utils.location_3d_to_region_2d(region, rv3d, world)
-            if screen is None:
-                continue
-            d = (screen - mouse).length
-            if d < best_d:
-                best = p.id
-                best_d = d
-        return best
 
     def _place_point(self):
         """Fissa un punto; ritorna True se la polilinea va chiusa qui."""

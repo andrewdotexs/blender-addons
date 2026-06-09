@@ -89,6 +89,33 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(zmax - 0.7) < 1e-6, f"depth modificato non applicato: zmax={zmax}"
     print("OK: sketch_cad estrusione GN parametrica")
 
+    # Slice 3: solver py-slvs dalla wheel bundled + vincoli persistenti
+    assert pkg.core.solver.available(), \
+        "py-slvs non importabile: wheel bundled non caricata dall'extension"
+    consts = pkg.core.constraints
+    model3 = pkg.props.load_model(obj)
+    base = next(line for line in model3.lines.values()
+                if model3.points[line.a].v == 0.0 and model3.points[line.b].v == 0.0)
+    model3.add_constraint(consts.HORIZONTAL, base.id)
+    model3.add_constraint(consts.DISTANCE, base.id, value=3.0)
+    pkg.props.save_model(model3, obj)
+
+    result = pkg.convert.resolve_and_update(obj)
+    assert result.ok, f"solve fallito: {result.message} (falliti: {result.failed})"
+    model4 = pkg.props.load_model(obj)
+    pa, pb = model4.points[base.a], model4.points[base.b]
+    import math
+    base_len = math.hypot(pb.u - pa.u, pb.v - pa.v)
+    assert abs(base_len - 3.0) < 1e-6, f"distanza non applicata: {base_len}"
+    assert abs(pa.v - pb.v) < 1e-9, "orizzontalità non mantenuta"
+    assert len(obj.data.polygons) == 1, "mesh-profilo non rigenerata dopo il solve"
+
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+    bpy.ops.wm.open_mainfile(filepath=str(blend_path))
+    obj = bpy.data.objects[obj_name]
+    assert len(obj.sketch_cad.constraints) == 2, "vincoli non persistiti nel .blend"
+    print("OK: sketch_cad solver py-slvs + vincoli persistenti")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

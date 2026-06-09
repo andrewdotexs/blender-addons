@@ -22,7 +22,7 @@ blender-addons/
 
 | Addon | Stato | Descrizione |
 |---|---|---|
-| `sketch_cad` | Slice 2 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
+| `sketch_cad` | Slice 3 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
 
 ## Sviluppo
 
@@ -36,10 +36,11 @@ al codice basta disabilitare/riabilitare l'extension (o riavviare Blender).
 ### Test del core (pytest, senza Blender)
 
 La logica geometrica vive in `<addon>/core/` senza dipendenze da `bpy`;
-i test stanno in `tests/<addon>/` (fuori dai package, che importano bpy):
+i test stanno in `tests/<addon>/` (fuori dai package, che importano bpy).
+Python 3.13 perché py-slvs non ha ancora wheel cp314:
 
 ```powershell
-uv run --no-project --with pytest pytest tests -q
+uv run --no-project --python 3.13 --with pytest --with py-slvs pytest tests -q
 ```
 
 ### Smoke test headless
@@ -60,7 +61,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 0** — scheletro installabile + build + smoke test
 - [x] **Slice 1** — "New Sketch" su piano XY, tool linea modale (snap endpoint, chiusura profilo), overlay GPU, persistenza nel .blend
 - [x] **Slice 2** — profili chiusi → mesh-faccia → estrusione Geometry Nodes parametrica (Depth modificabile)
-- [ ] **Slice 3** — solver py-slvs (wheel cp313) + vincoli base (coincident, horizontal/vertical, distance)
+- [x] **Slice 3** — solver py-slvs (wheel cp313 bundled) + vincoli base (coincident, horizontal/vertical, distance), drag dei punti con ri-risoluzione live, glifi vincolo in viewport
 - [ ] **Slice 4** — quote editabili con input numerico
 - [ ] **Slice 5** — archi, cerchi, snapping evoluto, trim
 - [ ] **Slice 6** — sketch su faccia di mesh esistente + cut/join booleani

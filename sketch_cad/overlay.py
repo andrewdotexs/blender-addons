@@ -6,8 +6,10 @@ redraw — con le quantità di entità di uno sketch è irrilevante; la cache
 con dirty flag arriverà quando servirà.
 """
 
+import blf
 import bpy
 import gpu
+from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
@@ -16,8 +18,12 @@ COL_LINE_OTHER = (0.55, 0.55, 0.55, 0.5)
 COL_POINT = (1.0, 0.62, 0.1, 1.0)
 COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
+COL_LABEL = (1.0, 0.62, 0.1, 1.0)
+
+_CONSTRAINT_GLYPHS = {'HORIZONTAL': "H", 'VERTICAL': "V"}
 
 _handle = None
+_handle_labels = None
 
 
 def draw_lines(coords, color, width=2.0):
@@ -71,15 +77,66 @@ def _draw_sketches():
     gpu.state.blend_set('NONE')
 
 
+def _draw_constraint_labels():
+    """Glifi dei vincoli (H/V, valore distanza) al midpoint della linea."""
+    context = bpy.context
+    obj = context.active_object
+    if obj is None or not obj.sketch_cad.is_sketch:
+        return
+    data = obj.sketch_cad
+    if not data.constraints:
+        return
+    region = context.region
+    rv3d = context.region_data
+    if region is None or rv3d is None:
+        return
+
+    mw = obj.matrix_world
+    points = {p.id: (p.co[0], p.co[1]) for p in data.points}
+    lines = {l.id: (l.a, l.b) for l in data.lines}
+
+    font = 0
+    blf.size(font, 13.0)
+    blf.color(font, *COL_LABEL)
+    stacked: dict[int, int] = {}  # più vincoli sulla stessa linea: impila i glifi
+    for c in data.constraints:
+        endpoints = lines.get(c.a)
+        if endpoints is None:
+            continue  # COINCIDENT (o linea sparita): nessun glifo
+        pa = points.get(endpoints[0])
+        pb = points.get(endpoints[1])
+        if pa is None or pb is None:
+            continue
+        mid = mw @ Vector(((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, 0.0))
+        screen = view3d_utils.location_3d_to_region_2d(region, rv3d, mid)
+        if screen is None:
+            continue
+        glyph = _CONSTRAINT_GLYPHS.get(c.type)
+        if glyph is None:
+            if c.type != 'DISTANCE':
+                continue
+            glyph = f"{c.value:.2f}"
+        offset = stacked.get(c.a, 0)
+        stacked[c.a] = offset + 1
+        blf.position(font, screen.x + 7, screen.y + 7 + offset * 16, 0)
+        blf.draw(font, glyph)
+
+
 def register():
-    global _handle
+    global _handle, _handle_labels
     if bpy.app.background:
-        return  # niente viewport in headless: lasciare l'handler spento
-    _handle = bpy.types.SpaceView3D.draw_handler_add(_draw_sketches, (), 'WINDOW', 'POST_VIEW')
+        return  # niente viewport in headless: lasciare gli handler spenti
+    _handle = bpy.types.SpaceView3D.draw_handler_add(
+        _draw_sketches, (), 'WINDOW', 'POST_VIEW')
+    _handle_labels = bpy.types.SpaceView3D.draw_handler_add(
+        _draw_constraint_labels, (), 'WINDOW', 'POST_PIXEL')
 
 
 def unregister():
-    global _handle
+    global _handle, _handle_labels
     if _handle is not None:
         bpy.types.SpaceView3D.draw_handler_remove(_handle, 'WINDOW')
         _handle = None
+    if _handle_labels is not None:
+        bpy.types.SpaceView3D.draw_handler_remove(_handle_labels, 'WINDOW')
+        _handle_labels = None

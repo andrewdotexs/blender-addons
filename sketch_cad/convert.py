@@ -10,7 +10,7 @@ import bmesh
 import bpy
 
 from . import props
-from .core import profile
+from .core import profile, solver
 
 MODIFIER_NAME = "SketchCAD Extrude"
 NODE_GROUP_NAME = "SketchCAD Extrude"
@@ -32,6 +32,20 @@ def rebuild_profile_mesh(obj) -> int:
     bm.free()
     obj.data.update()
     return len(loops)
+
+
+def resolve_and_update(obj, dragged=None) -> solver.SolveResult:
+    """Risolve i vincoli e, se ok, persiste e rigenera la mesh-profilo.
+
+    In caso di fallimento i props restano intatti: la geometria rimane
+    all'ultima soluzione valida.
+    """
+    model = props.load_model(obj)
+    result = solver.solve(model, dragged)
+    if result.ok:
+        props.save_model(model, obj)
+        rebuild_profile_mesh(obj)
+    return result
 
 
 def get_or_create_extrude_group():

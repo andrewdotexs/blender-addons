@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sketch_cad"
-version = "0.2.0"
+version = "0.3.0"
 name = "Sketch CAD"
 tagline = "Sketch 2D parametrici con vincoli, stile CAD"
 maintainer = "Andrew"
@@ -13,8 +13,8 @@ blender_version_min = "5.1.0"
 
 tags = ["3D View", "Modeling"]
 
-# Dallo Slice 3 (solver py-slvs):
-# wheels = ["./wheels/py_slvs-<ver>-cp313-cp313-win_amd64.whl"]
+# Solver SolveSpace (per ora solo Windows; altre piattaforme quando serviranno)
+wheels = ["./wheels/py_slvs-1.0.6-cp313-cp313-win_amd64.whl"]
 
 [build]
 paths_exclude_pattern = [

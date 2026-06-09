@@ -3,6 +3,8 @@
 import bpy
 
 from . import convert
+from .core import constraints as C
+from .core import solver
 
 
 class SKETCHCAD_PT_main(bpy.types.Panel):
@@ -25,6 +27,24 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         box.label(text=obj.name, icon='GREASEPENCIL')
         box.label(text=f"{len(data.points)} punti, {len(data.lines)} linee")
         box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
+        box.operator("sketch_cad.move_point", icon='RESTRICT_SELECT_OFF')
+
+        cons = layout.box()
+        cons.label(text="Vincoli", icon='CONSTRAINT')
+        if not solver.available():
+            cons.label(text="Solver non disponibile", icon='ERROR')
+        else:
+            row = cons.row(align=True)
+            row.operator("sketch_cad.constrain_horizontal", text="H")
+            row.operator("sketch_cad.constrain_vertical", text="V")
+            row.operator("sketch_cad.constrain_distance", text="Distanza")
+        for c in data.constraints:
+            row = cons.row(align=True)
+            row.label(text=C.LABELS.get(c.type, c.type))
+            if c.type == C.DISTANCE:
+                row.prop(c, "value", text="")
+            op = row.operator("sketch_cad.remove_constraint", text="", icon='X')
+            op.constraint_id = c.id
 
         solid = layout.box()
         n_profiles = len(obj.data.polygons)
