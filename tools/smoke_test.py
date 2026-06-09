@@ -1,14 +1,19 @@
 """Smoke test headless per le extensions del monorepo.
 
 Crea una repo extensions temporanea puntata alla root del monorepo
-(con --factory-startup non viene salvato nulla nelle preferenze), poi
-abilita e disabilita ogni extension trovata: se register() solleva,
-il test fallisce.
+(con --factory-startup non viene salvato nulla nelle preferenze), abilita
+ogni extension trovata, esegue i test funzionali specifici, poi disabilita.
+
+Per sketch_cad il test copre il criterio di accettazione dello Slice 1:
+crea uno sketch, disegna una polilinea via API, salva il .blend, lo riapre
+e verifica che i dati siano ancora lì.
 
 Uso:
     blender --background --factory-startup --python-exit-code 1 --python tools/smoke_test.py
 """
 
+import sys
+import tempfile
 from pathlib import Path
 
 import addon_utils
@@ -16,6 +21,49 @@ import bpy
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_MODULE = "smoke_test"
+
+
+def test_sketch_cad_persistenza(module_name):
+    """Round-trip completo: new sketch → entità → save → open → verifica."""
+    pkg = sys.modules[module_name]
+
+    bpy.ops.sketch_cad.new_sketch()
+    obj = bpy.context.view_layer.objects.active
+    assert obj is not None and obj.sketch_cad.is_sketch, "new_sketch non ha attivato uno sketch"
+    obj_name = obj.name
+
+    model = pkg.props.load_model(obj)
+    a = model.add_point(0.0, 0.0)
+    b = model.add_point(2.0, 0.0)
+    c = model.add_point(2.0, 1.0)
+    closing = model.add_point(1e-9, 1e-9, merge_eps=1e-6)
+    assert closing == a, "merge_eps non ha riusato il punto iniziale"
+    assert model.add_line(a, b) is not None
+    assert model.add_line(b, c) is not None
+    assert model.add_line(c, a) is not None
+    pkg.props.save_model(model, obj)
+
+    blend_path = Path(tempfile.gettempdir()) / "sketch_cad_smoke.blend"
+    blend_path.unlink(missing_ok=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+    bpy.ops.wm.open_mainfile(filepath=str(blend_path))
+
+    obj = bpy.data.objects.get(obj_name)
+    assert obj is not None, f"oggetto {obj_name} sparito dopo il reload"
+    data = obj.sketch_cad
+    assert data.is_sketch, "flag is_sketch perso dopo il reload"
+    assert len(data.points) == 3, f"attesi 3 punti, trovati {len(data.points)}"
+    assert len(data.lines) == 3, f"attese 3 linee, trovate {len(data.lines)}"
+
+    model2 = sys.modules[module_name].props.load_model(obj)
+    assert set(model2.points) == {model.points[p].id for p in model.points}
+    assert model2.next_id == model.next_id, "next_id non persistito"
+    print("OK: sketch_cad persistenza round-trip")
+
+
+FUNCTIONAL_TESTS = {
+    "sketch_cad": test_sketch_cad_persistenza,
+}
 
 
 def main():
@@ -29,14 +77,22 @@ def main():
     bpy.ops.extensions.repo_refresh_all()
 
     failures = []
+    enabled = []
     for addon_id in addon_ids:
         module_name = f"bl_ext.{REPO_MODULE}.{addon_id}"
-        mod = addon_utils.enable(module_name, default_set=False)
-        if mod is None:
+        if addon_utils.enable(module_name, default_set=False) is None:
             failures.append(addon_id)
             continue
+        enabled.append((addon_id, module_name))
+        print(f"OK: {addon_id} abilitata")
+
+    for addon_id, module_name in enabled:
+        functional = FUNCTIONAL_TESTS.get(addon_id)
+        if functional is not None:
+            functional(module_name)
+
+    for _, module_name in enabled:
         addon_utils.disable(module_name, default_set=False)
-        print(f"OK: {addon_id}")
 
     if failures:
         raise RuntimeError(f"Extension non abilitabili: {', '.join(failures)}")

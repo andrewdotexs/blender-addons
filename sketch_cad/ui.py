@@ -10,9 +10,19 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
     bl_label = "Sketch CAD"
 
     def draw(self, context):
-        col = self.layout.column()
-        col.label(text="Slice 0 — scheletro", icon='GREASEPENCIL')
-        col.label(text="Nessuno strumento ancora")
+        layout = self.layout
+        layout.operator("sketch_cad.new_sketch", icon='ADD')
+
+        obj = context.active_object
+        if obj is None or not obj.sketch_cad.is_sketch:
+            layout.label(text="Nessuno sketch attivo", icon='INFO')
+            return
+
+        data = obj.sketch_cad
+        box = layout.box()
+        box.label(text=obj.name, icon='GREASEPENCIL')
+        box.label(text=f"{len(data.points)} punti, {len(data.lines)} linee")
+        box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
 
 
 _classes = (

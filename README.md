@@ -22,7 +22,7 @@ blender-addons/
 
 | Addon | Stato | Descrizione |
 |---|---|---|
-| `sketch_cad` | Slice 0 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
+| `sketch_cad` | Slice 1 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
 
 ## Sviluppo
 
@@ -32,6 +32,15 @@ blender-addons/
 con **Custom Directory** puntata alla root di questo repo. Ogni cartella con un
 manifest valido appare come extension installata *in-place*: dopo una modifica
 al codice basta disabilitare/riabilitare l'extension (o riavviare Blender).
+
+### Test del core (pytest, senza Blender)
+
+La logica geometrica vive in `<addon>/core/` senza dipendenze da `bpy`;
+i test stanno in `tests/<addon>/` (fuori dai package, che importano bpy):
+
+```powershell
+uv run --no-project --with pytest pytest tests -q
+```
 
 ### Smoke test headless
 
@@ -49,7 +58,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 ## Roadmap sketch_cad
 
 - [x] **Slice 0** — scheletro installabile + build + smoke test
-- [ ] **Slice 1** — "New Sketch" su piano XY, tool linea modale, overlay GPU, persistenza nel .blend
+- [x] **Slice 1** — "New Sketch" su piano XY, tool linea modale (snap endpoint, chiusura profilo), overlay GPU, persistenza nel .blend
 - [ ] **Slice 2** — profili chiusi → estrusione Geometry Nodes parametrica
 - [ ] **Slice 3** — solver py-slvs (wheel cp313) + vincoli base (coincident, horizontal/vertical, distance)
 - [ ] **Slice 4** — quote editabili con input numerico
