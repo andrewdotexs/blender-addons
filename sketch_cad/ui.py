@@ -2,6 +2,8 @@
 
 import bpy
 
+from . import convert
+
 
 class SKETCHCAD_PT_main(bpy.types.Panel):
     bl_space_type = 'VIEW_3D'
@@ -23,6 +25,18 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         box.label(text=obj.name, icon='GREASEPENCIL')
         box.label(text=f"{len(data.points)} punti, {len(data.lines)} linee")
         box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
+
+        solid = layout.box()
+        n_profiles = len(obj.data.polygons)
+        label = "1 profilo chiuso" if n_profiles == 1 else f"{n_profiles} profili chiusi"
+        solid.label(text=label, icon='MESH_DATA')
+        solid.operator("sketch_cad.extrude", icon='MOD_SOLIDIFY')
+
+        mod = obj.modifiers.get(convert.MODIFIER_NAME)
+        if mod is not None and mod.type == 'NODES' and mod.node_group is not None:
+            identifier = convert.depth_prop_identifier(mod.node_group)
+            if identifier is not None:
+                solid.prop(mod, f'["{identifier}"]', text="Profondità")
 
 
 _classes = (

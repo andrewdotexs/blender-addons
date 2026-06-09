@@ -60,6 +60,35 @@ def test_sketch_cad_persistenza(module_name):
     assert model2.next_id == model.next_id, "next_id non persistito"
     print("OK: sketch_cad persistenza round-trip")
 
+    # Slice 2: il triangolo chiuso diventa mesh-profilo + estrusione GN
+    bpy.context.view_layer.objects.active = obj
+    n_profiles = pkg.convert.rebuild_profile_mesh(obj)
+    assert n_profiles == 1, f"atteso 1 profilo chiuso, trovati {n_profiles}"
+    assert len(obj.data.polygons) == 1, "mesh-profilo non rigenerata"
+
+    bpy.ops.sketch_cad.extrude()
+    mod = obj.modifiers.get(pkg.convert.MODIFIER_NAME)
+    assert mod is not None and mod.type == 'NODES', "modificatore GN mancante"
+    assert mod.node_group is not None, "node group mancante"
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_mesh = obj.evaluated_get(depsgraph).data
+    # triangolo estruso = base + 3 lati + top
+    assert len(eval_mesh.polygons) == 5, f"attese 5 facce estruse, trovate {len(eval_mesh.polygons)}"
+    zmax = max(v.co.z for v in eval_mesh.vertices)
+    assert abs(zmax - 0.2) < 1e-6, f"depth di default non applicato: zmax={zmax}"
+
+    # parametrico: cambio Depth → il solido si aggiorna
+    identifier = pkg.convert.depth_prop_identifier(mod.node_group)
+    assert identifier is not None, "socket Depth non trovato"
+    mod[identifier] = 0.7
+    obj.update_tag()
+    depsgraph.update()
+    eval_mesh = obj.evaluated_get(depsgraph).data
+    zmax = max(v.co.z for v in eval_mesh.vertices)
+    assert abs(zmax - 0.7) < 1e-6, f"depth modificato non applicato: zmax={zmax}"
+    print("OK: sketch_cad estrusione GN parametrica")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

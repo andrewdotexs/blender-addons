@@ -6,7 +6,7 @@ from bpy_extras import view3d_utils
 from mathutils import Vector
 from mathutils.geometry import intersect_line_plane
 
-from .. import overlay, props
+from .. import convert, overlay, props
 
 SNAP_PX = 12.0  # raggio di aggancio agli endpoint esistenti, in pixel
 
@@ -143,6 +143,9 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         context.workspace.status_text_set(None)
         context.area.tag_redraw()
         if self.lines_added:
+            # La mesh-profilo segue sempre lo sketch: i profili chiusi
+            # diventano facce (e alimentano l'eventuale estrusione GN).
+            convert.rebuild_profile_mesh(self.obj)
             self.report({'INFO'}, f"Aggiunti {self.lines_added} segmenti")
             return {'FINISHED'}
         return {'CANCELLED'}

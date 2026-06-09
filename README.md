@@ -22,7 +22,7 @@ blender-addons/
 
 | Addon | Stato | Descrizione |
 |---|---|---|
-| `sketch_cad` | Slice 1 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
+| `sketch_cad` | Slice 2 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
 
 ## Sviluppo
 
@@ -59,7 +59,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 
 - [x] **Slice 0** — scheletro installabile + build + smoke test
 - [x] **Slice 1** — "New Sketch" su piano XY, tool linea modale (snap endpoint, chiusura profilo), overlay GPU, persistenza nel .blend
-- [ ] **Slice 2** — profili chiusi → estrusione Geometry Nodes parametrica
+- [x] **Slice 2** — profili chiusi → mesh-faccia → estrusione Geometry Nodes parametrica (Depth modificabile)
 - [ ] **Slice 3** — solver py-slvs (wheel cp313) + vincoli base (coincident, horizontal/vertical, distance)
 - [ ] **Slice 4** — quote editabili con input numerico
 - [ ] **Slice 5** — archi, cerchi, snapping evoluto, trim
