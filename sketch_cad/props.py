@@ -34,12 +34,14 @@ def _on_constraint_value_update(self, context):
 class SketchPointProp(bpy.types.PropertyGroup):
     id: bpy.props.IntProperty()
     co: bpy.props.FloatVectorProperty(size=2)
+    selected: bpy.props.BoolProperty(default=False)
 
 
 class SketchLineProp(bpy.types.PropertyGroup):
     id: bpy.props.IntProperty()
     a: bpy.props.IntProperty()
     b: bpy.props.IntProperty()
+    selected: bpy.props.BoolProperty(default=False)
 
 
 class SketchConstraintProp(bpy.types.PropertyGroup):
@@ -65,8 +67,12 @@ def load_model(obj) -> SketchModel:
     model = SketchModel()
     for p in data.points:
         model.points[p.id] = Point(p.id, p.co[0], p.co[1])
+        if p.selected:
+            model.selection.add(p.id)
     for line in data.lines:
         model.lines[line.id] = Line(line.id, line.a, line.b)
+        if line.selected:
+            model.selection.add(line.id)
     for c in data.constraints:
         model.constraints[c.id] = Constraint(c.id, c.type, c.a, c.b, c.value)
     model.next_id = max(data.next_id, 1)
@@ -85,11 +91,13 @@ def save_model(model: SketchModel, obj) -> None:
             item = data.points.add()
             item.id = p.id
             item.co = (p.u, p.v)
+            item.selected = p.id in model.selection
         for line in model.lines.values():
             item = data.lines.add()
             item.id = line.id
             item.a = line.a
             item.b = line.b
+            item.selected = line.id in model.selection
         for c in model.constraints.values():
             item = data.constraints.add()
             item.id = c.id

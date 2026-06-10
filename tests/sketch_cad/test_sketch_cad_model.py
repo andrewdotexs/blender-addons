@@ -1,4 +1,5 @@
 import pytest
+from core import constraints as C
 from core.model import SketchModel
 
 
@@ -74,3 +75,93 @@ def test_closest_point_sceglie_il_piu_vicino_entro_soglia():
 def test_closest_point_su_modello_vuoto():
     m = SketchModel()
     assert m.closest_point(0.0, 0.0, max_dist=1.0) is None
+
+
+def _triangle(m):
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(2.0, 0.0)
+    c = m.add_point(1.0, 1.0)
+    lab = m.add_line(a, b)
+    lbc = m.add_line(b, c)
+    lca = m.add_line(c, a)
+    return (a, b, c), (lab, lbc, lca)
+
+
+def test_delete_linea_conserva_punti_condivisi():
+    m = SketchModel()
+    (a, b, c), (lab, lbc, lca) = _triangle(m)
+    counts = m.delete_entities({lab})
+    assert counts == (0, 1, 0)  # endpoint condivisi con gli altri lati
+    assert set(m.points) == {a, b, c}
+    assert set(m.lines) == {lbc, lca}
+
+
+def test_delete_linea_rimuove_punti_orfani():
+    # due segmenti concatenati a-b-c: cancello a-b, il punto a resta orfano
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(1.0, 0.0)
+    c = m.add_point(2.0, 0.0)
+    lab = m.add_line(a, b)
+    lbc = m.add_line(b, c)
+    counts = m.delete_entities({lab})
+    assert counts == (1, 1, 0)
+    assert set(m.points) == {b, c}
+    assert set(m.lines) == {lbc}
+
+
+def test_delete_punto_cascata_sulle_linee():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(1.0, 0.0)
+    c = m.add_point(2.0, 0.0)
+    m.add_line(a, b)
+    m.add_line(b, c)
+    counts = m.delete_entities({b})
+    # b esplicito + a e c orfani; entrambe le linee in cascata
+    assert counts == (3, 2, 0)
+    assert m.points == {} and m.lines == {}
+
+
+def test_delete_linea_rimuove_i_suoi_vincoli():
+    m = SketchModel()
+    (_, _, _), (lab, lbc, _) = _triangle(m)
+    m.add_constraint(C.HORIZONTAL, lab)
+    m.add_constraint(C.DISTANCE, lab, value=2.0)
+    keep = m.add_constraint(C.VERTICAL, lbc)
+    counts = m.delete_entities({lab})
+    assert counts == (0, 1, 2)
+    assert set(m.constraints) == {keep}
+
+
+def test_delete_rimuove_coincident_con_punto_sparito():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(1.0, 0.0)
+    c = m.add_point(5.0, 5.0)
+    d = m.add_point(6.0, 5.0)
+    m.add_line(a, b)
+    lcd = m.add_line(c, d)
+    m.add_constraint(C.COINCIDENT, b, c)
+    counts = m.delete_entities({lcd})
+    # c e d orfani → via; il coincident riferisce c sparito → via
+    assert counts == (2, 1, 1)
+    assert set(m.points) == {a, b}
+    assert m.constraints == {}
+
+
+def test_delete_pulisce_la_selezione():
+    m = SketchModel()
+    (a, b, c), (lab, lbc, lca) = _triangle(m)
+    m.selection = {lab, lbc, c}
+    m.delete_entities({lab})
+    assert lab not in m.selection
+    assert m.selection == {lbc, c}
+
+
+def test_delete_id_sconosciuti_ignorati():
+    m = SketchModel()
+    _triangle(m)
+    counts = m.delete_entities({999, 1000})
+    assert counts == (0, 0, 0)
+    assert len(m.points) == 3 and len(m.lines) == 3

@@ -15,7 +15,8 @@ from mathutils import Vector
 
 COL_LINE_ACTIVE = (0.92, 0.92, 0.92, 1.0)
 COL_LINE_OTHER = (0.55, 0.55, 0.55, 0.5)
-COL_POINT = (1.0, 0.62, 0.1, 1.0)
+COL_POINT = (0.85, 0.85, 0.88, 1.0)
+COL_SELECTED = (1.0, 0.55, 0.12, 1.0)
 COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
@@ -58,20 +59,31 @@ def _draw_sketches():
     for obj in sketches:
         data = obj.sketch_cad
         mw = obj.matrix_world
+        is_active = obj == active
         world_points = {p.id: mw @ Vector((p.co[0], p.co[1], 0.0)) for p in data.points}
 
         line_coords = []
+        line_coords_selected = []
         for line in data.lines:
             a = world_points.get(line.a)
             b = world_points.get(line.b)
-            if a is not None and b is not None:
-                line_coords += [a, b]
+            if a is None or b is None:
+                continue
+            target = line_coords_selected if (is_active and line.selected) else line_coords
+            target += [a, b]
 
-        is_active = obj == active
         if line_coords:
             draw_lines(line_coords, COL_LINE_ACTIVE if is_active else COL_LINE_OTHER, 2.0)
+        if line_coords_selected:
+            draw_lines(line_coords_selected, COL_SELECTED, 3.0)
+
         if is_active and world_points:
-            draw_points(list(world_points.values()), COL_POINT, 6.0)
+            normal_pts = [world_points[p.id] for p in data.points if not p.selected]
+            selected_pts = [world_points[p.id] for p in data.points if p.selected]
+            if normal_pts:
+                draw_points(normal_pts, COL_POINT, 6.0)
+            if selected_pts:
+                draw_points(selected_pts, COL_SELECTED, 9.0)
 
     gpu.state.depth_test_set('LESS_EQUAL')
     gpu.state.blend_set('NONE')

@@ -31,6 +31,7 @@ class SketchModel:
         self.points: dict[int, Point] = {}
         self.lines: dict[int, Line] = {}
         self.constraints: dict[int, Constraint] = {}
+        self.selection: set[int] = set()  # id di punti e linee selezionati
         self.next_id: int = 1
 
     def _new_id(self) -> int:
@@ -95,6 +96,49 @@ class SketchModel:
 
     def remove_constraint(self, cid: int) -> None:
         self.constraints.pop(cid, None)
+
+    def delete_entities(self, ids: set[int]) -> tuple[int, int, int]:
+        """Rimuove punti e/o linee con effetti a cascata; id ignoti ignorati.
+
+        Cascata: un punto cancellato trascina le linee che lo usano; gli
+        endpoint delle linee cancellate spariscono se nessun'altra linea
+        li usa; i vincoli che riferiscono entità rimosse vengono rimossi.
+        Ritorna (punti, linee, vincoli) rimossi.
+        """
+        doomed_points = {i for i in ids if i in self.points}
+        doomed_lines = {i for i in ids if i in self.lines}
+        doomed_lines |= {
+            line.id for line in self.lines.values()
+            if line.a in doomed_points or line.b in doomed_points
+        }
+
+        orphan_candidates: set[int] = set()
+        for lid in doomed_lines:
+            line = self.lines.pop(lid)
+            orphan_candidates.add(line.a)
+            orphan_candidates.add(line.b)
+
+        still_used = set()
+        for line in self.lines.values():
+            still_used.add(line.a)
+            still_used.add(line.b)
+        doomed_points |= orphan_candidates - still_used
+
+        for pid in doomed_points:
+            self.points.pop(pid, None)
+
+        doomed_constraints = set()
+        for c in self.constraints.values():
+            if c.type == COINCIDENT:
+                if c.a not in self.points or c.b not in self.points:
+                    doomed_constraints.add(c.id)
+            elif c.a not in self.lines:
+                doomed_constraints.add(c.id)
+        for cid in doomed_constraints:
+            del self.constraints[cid]
+
+        self.selection -= doomed_points | doomed_lines | doomed_constraints
+        return len(doomed_points), len(doomed_lines), len(doomed_constraints)
 
     def closest_point(self, u: float, v: float, max_dist: float) -> int | None:
         """Id del punto più vicino a (u, v) entro max_dist, o None."""

@@ -1,9 +1,122 @@
-"""Editing dello sketch: trascinamento dei punti con ri-risoluzione live."""
+"""Editing dello sketch: selezione, cancellazione e trascinamento punti."""
 
 import bpy
 
 from .. import convert, pick, props
 from ..core import solver
+
+
+def _delete_selection(obj) -> tuple[int, int, int] | None:
+    """Cancella le entità selezionate; None se la selezione è vuota."""
+    model = props.load_model(obj)
+    if not model.selection:
+        return None
+    counts = model.delete_entities(model.selection)
+    props.save_model(model, obj)
+    convert.rebuild_profile_mesh(obj)
+    return counts
+
+
+class SKETCHCAD_OT_select(bpy.types.Operator):
+    bl_idname = "sketch_cad.select"
+    bl_label = "Seleziona"
+    bl_description = (
+        "Seleziona punti e linee: click (Shift estende, A tutto, click a "
+        "vuoto azzera), X/Canc cancella la selezione, Esc esce"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        context.window_manager.modal_handler_add(self)
+        context.workspace.status_text_set(
+            "Click: seleziona | Shift+click: estendi | A: tutto | "
+            "X/Canc: cancella | Esc: esci")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                self._click(context, event)
+                return {'RUNNING_MODAL'}
+            if event.type == 'A':
+                model = props.load_model(self.obj)
+                model.selection = set(model.points) | set(model.lines)
+                props.save_model(model, self.obj)
+                context.area.tag_redraw()
+                return {'RUNNING_MODAL'}
+            if event.type in {'X', 'DEL'}:
+                counts = _delete_selection(self.obj)
+                if counts is None:
+                    self.report({'INFO'}, "Nessuna selezione")
+                    return {'RUNNING_MODAL'}
+                # chiudi il tool: la cancellazione resta un undo step pulito
+                points, lines, constraints = counts
+                self.report({'INFO'},
+                            f"Rimossi {points} punti, {lines} linee, "
+                            f"{constraints} vincoli")
+                return self._finish(context, {'FINISHED'})
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context, {'FINISHED'})
+
+        return {'RUNNING_MODAL'}
+
+    def _click(self, context, event):
+        model = props.load_model(self.obj)
+        eid = pick.point_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            eid = pick.line_under_mouse(context, event, self.obj, model)
+        if event.shift:
+            if eid is not None:
+                model.selection.symmetric_difference_update({eid})  # toggle
+        else:
+            model.selection.clear()
+            if eid is not None:
+                model.selection.add(eid)
+        props.save_model(model, self.obj)
+        context.area.tag_redraw()
+
+    def _finish(self, context, status):
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        return status
+
+
+class SKETCHCAD_OT_delete_selected(bpy.types.Operator):
+    bl_idname = "sketch_cad.delete_selected"
+    bl_label = "Cancella selezionati"
+    bl_description = (
+        "Cancella le entità selezionate (a cascata: linee dei punti rimossi, "
+        "punti rimasti orfani, vincoli che le riferiscono)"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def execute(self, context):
+        counts = _delete_selection(context.active_object)
+        if counts is None:
+            self.report({'WARNING'}, "Nessuna selezione")
+            return {'CANCELLED'}
+        points, lines, constraints = counts
+        context.area.tag_redraw()
+        self.report({'INFO'},
+                    f"Rimossi {points} punti, {lines} linee, {constraints} vincoli")
+        return {'FINISHED'}
 
 
 class SKETCHCAD_OT_move_point(bpy.types.Operator):
@@ -92,6 +205,8 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
 
 
 _classes = (
+    SKETCHCAD_OT_select,
+    SKETCHCAD_OT_delete_selected,
     SKETCHCAD_OT_move_point,
 )
 

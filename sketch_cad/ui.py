@@ -27,7 +27,17 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         box.label(text=obj.name, icon='GREASEPENCIL')
         box.label(text=f"{len(data.points)} punti, {len(data.lines)} linee")
         box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
-        box.operator("sketch_cad.move_point", icon='RESTRICT_SELECT_OFF')
+        box.operator("sketch_cad.move_point", icon='EMPTY_ARROWS')
+
+        n_selected = (sum(1 for p in data.points if p.selected)
+                      + sum(1 for l in data.lines if l.selected))
+        row = box.row(align=True)
+        row.operator("sketch_cad.select", icon='RESTRICT_SELECT_OFF')
+        sub = row.row(align=True)
+        sub.enabled = n_selected > 0
+        sub.operator("sketch_cad.delete_selected", text="", icon='TRASH')
+        if n_selected:
+            box.label(text=f"{n_selected} entità selezionate")
 
         cons = layout.box()
         cons.label(text="Vincoli", icon='CONSTRAINT')

@@ -116,6 +116,31 @@ def test_sketch_cad_persistenza(module_name):
     assert len(obj.sketch_cad.constraints) == 2, "vincoli non persistiti nel .blend"
     print("OK: sketch_cad solver py-slvs + vincoli persistenti")
 
+    # Slice 4: selezione e cancellazione a cascata
+    model5 = pkg.props.load_model(obj)
+    h_const = next(c for c in model5.constraints.values()
+                   if c.type == consts.HORIZONTAL)
+    base_id = h_const.a  # la base del triangolo, vincolata H + DISTANCE
+    model5.selection = {base_id}
+    removed = model5.delete_entities(model5.selection)
+    assert removed == (0, 1, 2), \
+        f"cascade errato: {removed} (attesi 0 punti, 1 linea, 2 vincoli)"
+    pkg.props.save_model(model5, obj)
+    pkg.convert.rebuild_profile_mesh(obj)
+    assert len(obj.data.polygons) == 0, "profilo aperto: la mesh doveva svuotarsi"
+    assert len(obj.sketch_cad.lines) == 2
+    assert len(obj.sketch_cad.constraints) == 0
+
+    # cancellare il punto condiviso delle due linee superstiti svuota lo sketch
+    model6 = pkg.props.load_model(obj)
+    shared = next(
+        pid for pid in model6.points
+        if sum(pid in (l.a, l.b) for l in model6.lines.values()) == 2)
+    removed = model6.delete_entities({shared})
+    assert removed == (3, 2, 0), f"cascade dal punto errato: {removed}"
+    assert not model6.points and not model6.lines
+    print("OK: sketch_cad selezione e cancellazione a cascata")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
