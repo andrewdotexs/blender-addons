@@ -165,3 +165,39 @@ def test_delete_id_sconosciuti_ignorati():
     counts = m.delete_entities({999, 1000})
     assert counts == (0, 0, 0)
     assert len(m.points) == 3 and len(m.lines) == 3
+
+
+def _two_lines(m):
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(3.0, 0.5)
+    c = m.add_point(0.0, 2.0)
+    d = m.add_point(2.0, 3.5)
+    return m.add_line(a, b), m.add_line(c, d)
+
+
+def test_add_constraint_due_linee_validazioni():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    assert m.add_constraint(C.PARALLEL, l1, l2) is not None
+    with pytest.raises(KeyError):
+        m.add_constraint(C.PERPENDICULAR, l1, 999)
+    with pytest.raises(ValueError):
+        m.add_constraint(C.EQUAL_LENGTH, l1, l1)
+
+
+def test_add_constraint_due_linee_dedup_anche_invertito():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    cid = m.add_constraint(C.PARALLEL, l1, l2)
+    assert m.add_constraint(C.PARALLEL, l2, l1) == cid
+    assert len(m.constraints) == 1
+
+
+def test_delete_linea_rimuove_vincolo_a_due_linee():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    m.add_constraint(C.PERPENDICULAR, l1, l2)
+    counts = m.delete_entities({l1})
+    assert counts == (2, 1, 1)  # i due endpoint orfani, la linea, il vincolo
+    assert m.constraints == {}
+    assert set(m.lines) == {l2}

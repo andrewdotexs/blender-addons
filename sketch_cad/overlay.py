@@ -6,12 +6,16 @@ redraw — con le quantità di entità di uno sketch è irrilevante; la cache
 con dirty flag arriverà quando servirà.
 """
 
+import math
+
 import blf
 import bpy
 import gpu
 from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
+
+from .core import constraints as C
 
 COL_LINE_ACTIVE = (0.92, 0.92, 0.92, 1.0)
 COL_LINE_OTHER = (0.55, 0.55, 0.55, 0.5)
@@ -21,7 +25,14 @@ COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
 
-_CONSTRAINT_GLYPHS = {'HORIZONTAL': "H", 'VERTICAL': "V"}
+# glifi ASCII-safe (niente simboli unicode: dipendono dal font UI)
+_CONSTRAINT_GLYPHS = {
+    C.HORIZONTAL: "H",
+    C.VERTICAL: "V",
+    C.PARALLEL: "//",
+    C.PERPENDICULAR: "90°",
+    C.EQUAL_LENGTH: "=",
+}
 
 _handle = None
 _handle_labels = None
@@ -112,26 +123,32 @@ def _draw_constraint_labels():
     blf.color(font, *COL_LABEL)
     stacked: dict[int, int] = {}  # più vincoli sulla stessa linea: impila i glifi
     for c in data.constraints:
-        endpoints = lines.get(c.a)
-        if endpoints is None:
-            continue  # COINCIDENT (o linea sparita): nessun glifo
-        pa = points.get(endpoints[0])
-        pb = points.get(endpoints[1])
-        if pa is None or pb is None:
-            continue
-        mid = mw @ Vector(((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, 0.0))
-        screen = view3d_utils.location_3d_to_region_2d(region, rv3d, mid)
-        if screen is None:
-            continue
-        glyph = _CONSTRAINT_GLYPHS.get(c.type)
-        if glyph is None:
-            if c.type != 'DISTANCE':
-                continue
+        if c.type == C.DISTANCE:
             glyph = f"{c.value:.2f}"
-        offset = stacked.get(c.a, 0)
-        stacked[c.a] = offset + 1
-        blf.position(font, screen.x + 7, screen.y + 7 + offset * 16, 0)
-        blf.draw(font, glyph)
+        elif c.type == C.ANGLE:
+            glyph = f"{math.degrees(c.value_angle):.1f}°"
+        else:
+            glyph = _CONSTRAINT_GLYPHS.get(c.type)
+            if glyph is None:
+                continue  # COINCIDENT: nessun glifo
+        # i vincoli a due linee mostrano il glifo su entrambe
+        targets = (c.a, c.b) if c.type in C.LINE_LINE_TYPES else (c.a,)
+        for line_id in targets:
+            endpoints = lines.get(line_id)
+            if endpoints is None:
+                continue
+            pa = points.get(endpoints[0])
+            pb = points.get(endpoints[1])
+            if pa is None or pb is None:
+                continue
+            mid = mw @ Vector(((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, 0.0))
+            screen = view3d_utils.location_3d_to_region_2d(region, rv3d, mid)
+            if screen is None:
+                continue
+            offset = stacked.get(line_id, 0)
+            stacked[line_id] = offset + 1
+            blf.position(font, screen.x + 7, screen.y + 7 + offset * 16, 0)
+            blf.draw(font, glyph)
 
 
 def register():

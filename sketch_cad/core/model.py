@@ -7,7 +7,8 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 
 from dataclasses import dataclass
 
-from .constraints import COINCIDENT, TYPES, Constraint
+from .constraints import (COINCIDENT, LINE_LINE_TYPES, POINT_POINT_TYPES,
+                          TYPES, Constraint)
 
 
 @dataclass
@@ -73,17 +74,24 @@ class SketchModel:
     def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
         """Aggiunge un vincolo e ne ritorna l'id.
 
-        Per COINCIDENT a e b sono id di punti; per gli altri tipi a è
-        l'id della linea vincolata. Un duplicato esatto (stesso tipo
-        sulle stesse entità) ritorna l'id del vincolo esistente.
+        Per COINCIDENT a e b sono id di punti; per i vincoli a due linee
+        (PARALLEL, PERPENDICULAR, EQUAL_LENGTH, ANGLE) a e b sono id di
+        linee; per gli altri tipi a è l'id della linea vincolata.
+        Un duplicato esatto (stesso tipo sulle stesse entità) ritorna
+        l'id del vincolo esistente.
         """
         if ctype not in TYPES:
             raise ValueError(f"Tipo vincolo sconosciuto: {ctype}")
-        if ctype == COINCIDENT:
+        if ctype in POINT_POINT_TYPES:
             if a not in self.points or b not in self.points:
                 raise KeyError(f"Punto inesistente: {a if a not in self.points else b}")
             if a == b:
-                raise ValueError("COINCIDENT richiede due punti distinti")
+                raise ValueError(f"{ctype} richiede due punti distinti")
+        elif ctype in LINE_LINE_TYPES:
+            if a not in self.lines or b not in self.lines:
+                raise KeyError(f"Linea inesistente: {a if a not in self.lines else b}")
+            if a == b:
+                raise ValueError(f"{ctype} richiede due linee distinte")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -131,6 +139,9 @@ class SketchModel:
         for c in self.constraints.values():
             if c.type == COINCIDENT:
                 if c.a not in self.points or c.b not in self.points:
+                    doomed_constraints.add(c.id)
+            elif c.type in LINE_LINE_TYPES:
+                if c.a not in self.lines or c.b not in self.lines:
                     doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)

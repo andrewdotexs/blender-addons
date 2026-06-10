@@ -97,3 +97,59 @@ def test_duplicato_esatto_riusa_il_vincolo():
     c2 = m.add_constraint(C.HORIZONTAL, line)
     assert c1 == c2
     assert len(m.constraints) == 1
+
+
+def _two_lines(m):
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(3.0, 0.5)
+    c = m.add_point(0.0, 2.0)
+    d = m.add_point(2.0, 3.5)
+    return m.add_line(a, b), m.add_line(c, d)
+
+
+def _vectors(m, l1, l2):
+    la, lb = m.lines[l1], m.lines[l2]
+    a1, b1 = m.points[la.a], m.points[la.b]
+    a2, b2 = m.points[lb.a], m.points[lb.b]
+    return (b1.u - a1.u, b1.v - a1.v), (b2.u - a2.u, b2.v - a2.v)
+
+
+def test_parallel():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    m.add_constraint(C.PARALLEL, l1, l2)
+    result = solver.solve(m)
+    assert result.ok
+    v1, v2 = _vectors(m, l1, l2)
+    assert abs(v1[0] * v2[1] - v1[1] * v2[0]) < 1e-6  # cross ~ 0
+
+
+def test_perpendicular():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    m.add_constraint(C.PERPENDICULAR, l1, l2)
+    result = solver.solve(m)
+    assert result.ok
+    v1, v2 = _vectors(m, l1, l2)
+    assert abs(v1[0] * v2[0] + v1[1] * v2[1]) < 1e-6  # dot ~ 0
+
+
+def test_equal_length():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    m.add_constraint(C.EQUAL_LENGTH, l1, l2)
+    result = solver.solve(m)
+    assert result.ok
+    assert abs(_line_length(m, l1) - _line_length(m, l2)) < 1e-6
+
+
+def test_angle_45_gradi():
+    m = SketchModel()
+    l1, l2 = _two_lines(m)
+    m.add_constraint(C.ANGLE, l1, l2, value=45.0)
+    result = solver.solve(m)
+    assert result.ok
+    v1, v2 = _vectors(m, l1, l2)
+    cos_ang = ((v1[0] * v2[0] + v1[1] * v2[1])
+               / (math.hypot(*v1) * math.hypot(*v2)))
+    assert abs(math.degrees(math.acos(cos_ang)) - 45.0) < 1e-4

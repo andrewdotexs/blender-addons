@@ -5,9 +5,11 @@ SketchModel è la rappresentazione runtime su cui lavorano operatori e solver.
 load_model/save_model fanno la conversione completa.
 """
 
+import math
+
 import bpy
 
-from .core.constraints import DISTANCE, Constraint
+from .core.constraints import ANGLE, DISTANCE, Constraint
 from .core.model import Line, Point, SketchModel
 
 # True mentre save_model riscrive le collection: gli update callback delle
@@ -51,6 +53,10 @@ class SketchConstraintProp(bpy.types.PropertyGroup):
     b: bpy.props.IntProperty()
     value: bpy.props.FloatProperty(
         min=0.0, subtype='DISTANCE', update=_on_constraint_value_update)
+    # l'angolo viaggia in radianti nei props (subtype ANGLE → UI in gradi),
+    # in gradi nel core (convenzione SolveSpace)
+    value_angle: bpy.props.FloatProperty(
+        subtype='ANGLE', update=_on_constraint_value_update)
 
 
 class SketchCadObjectData(bpy.types.PropertyGroup):
@@ -74,7 +80,8 @@ def load_model(obj) -> SketchModel:
         if line.selected:
             model.selection.add(line.id)
     for c in data.constraints:
-        model.constraints[c.id] = Constraint(c.id, c.type, c.a, c.b, c.value)
+        value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
+        model.constraints[c.id] = Constraint(c.id, c.type, c.a, c.b, value)
     model.next_id = max(data.next_id, 1)
     return model
 
@@ -106,6 +113,8 @@ def save_model(model: SketchModel, obj) -> None:
             item.b = c.b
             if c.type == DISTANCE:
                 item.value = c.value
+            elif c.type == ANGLE:
+                item.value_angle = math.radians(c.value)
         data.next_id = model.next_id
     finally:
         _suspend_updates = False

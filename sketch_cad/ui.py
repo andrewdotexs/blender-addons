@@ -48,11 +48,19 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row.operator("sketch_cad.constrain_horizontal", text="H")
             row.operator("sketch_cad.constrain_vertical", text="V")
             row.operator("sketch_cad.constrain_distance", text="Distanza")
+            row = cons.row(align=True)
+            row.operator("sketch_cad.constrain_parallel", text="Parallele")
+            row.operator("sketch_cad.constrain_perpendicular", text="Perpend.")
+            row = cons.row(align=True)
+            row.operator("sketch_cad.constrain_equal", text="Uguali")
+            row.operator("sketch_cad.constrain_angle", text="Angolo")
         for c in data.constraints:
             row = cons.row(align=True)
             row.label(text=C.LABELS.get(c.type, c.type))
             if c.type == C.DISTANCE:
                 row.prop(c, "value", text="")
+            elif c.type == C.ANGLE:
+                row.prop(c, "value_angle", text="")
             op = row.operator("sketch_cad.remove_constraint", text="", icon='X')
             op.constraint_id = c.id
 

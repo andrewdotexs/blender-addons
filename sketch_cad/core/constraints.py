@@ -10,14 +10,27 @@ COINCIDENT = 'COINCIDENT'
 HORIZONTAL = 'HORIZONTAL'
 VERTICAL = 'VERTICAL'
 DISTANCE = 'DISTANCE'
+PARALLEL = 'PARALLEL'
+PERPENDICULAR = 'PERPENDICULAR'
+EQUAL_LENGTH = 'EQUAL_LENGTH'
+ANGLE = 'ANGLE'
 
-TYPES = (COINCIDENT, HORIZONTAL, VERTICAL, DISTANCE)
+# Classificazione per arità/entità riferite: guida validazione, solver e UI.
+POINT_POINT_TYPES = frozenset({COINCIDENT})          # a, b = punti
+LINE_TYPES = frozenset({HORIZONTAL, VERTICAL, DISTANCE})  # a = linea
+LINE_LINE_TYPES = frozenset({PARALLEL, PERPENDICULAR, EQUAL_LENGTH, ANGLE})  # a, b = linee
+
+TYPES = POINT_POINT_TYPES | LINE_TYPES | LINE_LINE_TYPES
 
 LABELS = {
     COINCIDENT: "Coincidenti",
     HORIZONTAL: "Orizzontale",
     VERTICAL: "Verticale",
     DISTANCE: "Distanza",
+    PARALLEL: "Parallele",
+    PERPENDICULAR: "Perpendicolari",
+    EQUAL_LENGTH: "Lunghezze uguali",
+    ANGLE: "Angolo",
 }
 
 
@@ -25,6 +38,6 @@ LABELS = {
 class Constraint:
     id: int
     type: str
-    a: int            # id linea (HORIZONTAL/VERTICAL/DISTANCE) o primo punto (COINCIDENT)
-    b: int = 0        # secondo punto per COINCIDENT, altrimenti inutilizzato
-    value: float = 0.0  # solo DISTANCE
+    a: int            # linea (LINE/LINE_LINE) o primo punto (COINCIDENT)
+    b: int = 0        # seconda linea (LINE_LINE) o secondo punto (COINCIDENT)
+    value: float = 0.0  # lunghezza per DISTANCE, gradi per ANGLE

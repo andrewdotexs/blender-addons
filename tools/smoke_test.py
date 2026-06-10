@@ -141,6 +141,33 @@ def test_sketch_cad_persistenza(module_name):
     assert not model6.points and not model6.lines
     print("OK: sketch_cad selezione e cancellazione a cascata")
 
+    # Slice 5: vincoli tra due linee (perpendicolare + lunghezze uguali)
+    bpy.ops.sketch_cad.new_sketch()
+    obj2 = bpy.context.view_layer.objects.active
+    model7 = pkg.props.load_model(obj2)
+    a = model7.add_point(0.0, 0.0)
+    b = model7.add_point(3.0, 0.5)
+    c = model7.add_point(0.0, 2.0)
+    d = model7.add_point(2.0, 3.5)
+    lab = model7.add_line(a, b)
+    lcd = model7.add_line(c, d)
+    model7.add_constraint(consts.PERPENDICULAR, lab, lcd)
+    model7.add_constraint(consts.EQUAL_LENGTH, lab, lcd)
+    pkg.props.save_model(model7, obj2)
+
+    result = pkg.convert.resolve_and_update(obj2)
+    assert result.ok, f"solve linea-linea fallito: {result.message}"
+    model8 = pkg.props.load_model(obj2)
+    pa, pb = model8.points[a], model8.points[b]
+    pc, pd = model8.points[c], model8.points[d]
+    v1 = (pb.u - pa.u, pb.v - pa.v)
+    v2 = (pd.u - pc.u, pd.v - pc.v)
+    dot = v1[0] * v2[0] + v1[1] * v2[1]
+    assert abs(dot) < 1e-6, f"perpendicolarità non applicata: dot={dot}"
+    len1, len2 = math.hypot(*v1), math.hypot(*v2)
+    assert abs(len1 - len2) < 1e-6, f"lunghezze diverse: {len1} vs {len2}"
+    print("OK: sketch_cad vincoli tra due linee")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
