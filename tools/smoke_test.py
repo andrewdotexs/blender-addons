@@ -168,6 +168,29 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(len1 - len2) < 1e-6, f"lunghezze diverse: {len1} vs {len2}"
     print("OK: sketch_cad vincoli tra due linee")
 
+    # Slice 6: quote — layout e modifica del valore via operatore (dialog)
+    model9 = pkg.props.load_model(obj2)
+    pa, pb = model9.points[a], model9.points[b]
+    lab_len = math.hypot(pb.u - pa.u, pb.v - pa.v)
+    d_cid = model9.add_constraint(consts.DISTANCE, lab, value=lab_len)
+    pkg.props.save_model(model9, obj2)
+    result = pkg.convert.resolve_and_update(obj2)
+    assert result.ok, f"solve con quota fallito: {result.message}"
+
+    layouts = dict(pkg.core.dims.iter_layouts(pkg.props.load_model(obj2)))
+    assert d_cid in layouts, "layout della quota non generato"
+    assert len(layouts[d_cid].segments) == 5, "quota lineare incompleta"
+
+    bpy.ops.sketch_cad.set_dimension_value(constraint_id=d_cid, distance=2.0)
+    model10 = pkg.props.load_model(obj2)
+    pa, pb = model10.points[a], model10.points[b]
+    new_len = math.hypot(pb.u - pa.u, pb.v - pa.v)
+    assert abs(new_len - 2.0) < 1e-6, f"valore quota non applicato: {new_len}"
+    pc, pd = model10.points[c], model10.points[d]
+    other_len = math.hypot(pd.u - pc.u, pd.v - pc.v)
+    assert abs(other_len - 2.0) < 1e-6, "EQUAL_LENGTH non ha seguito la quota"
+    print("OK: sketch_cad quote interattive")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

@@ -41,3 +41,4 @@ class Constraint:
     a: int            # linea (LINE/LINE_LINE) o primo punto (COINCIDENT)
     b: int = 0        # seconda linea (LINE_LINE) o secondo punto (COINCIDENT)
     value: float = 0.0  # lunghezza per DISTANCE, gradi per ANGLE
+    offset: float = 0.3  # distanza della linea di quota dall'entità (DISTANCE)

@@ -57,6 +57,7 @@ class SketchConstraintProp(bpy.types.PropertyGroup):
     # in gradi nel core (convenzione SolveSpace)
     value_angle: bpy.props.FloatProperty(
         subtype='ANGLE', update=_on_constraint_value_update)
+    offset: bpy.props.FloatProperty(default=0.3)  # posizione linea di quota
 
 
 class SketchCadObjectData(bpy.types.PropertyGroup):
@@ -81,7 +82,8 @@ def load_model(obj) -> SketchModel:
             model.selection.add(line.id)
     for c in data.constraints:
         value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
-        model.constraints[c.id] = Constraint(c.id, c.type, c.a, c.b, value)
+        model.constraints[c.id] = Constraint(
+            c.id, c.type, c.a, c.b, value, offset=c.offset)
     model.next_id = max(data.next_id, 1)
     return model
 
@@ -115,6 +117,7 @@ def save_model(model: SketchModel, obj) -> None:
                 item.value = c.value
             elif c.type == ANGLE:
                 item.value_angle = math.radians(c.value)
+            item.offset = c.offset
         data.next_id = model.next_id
     finally:
         _suspend_updates = False

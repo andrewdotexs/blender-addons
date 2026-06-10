@@ -15,7 +15,9 @@ from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector
 
+from . import props
 from .core import constraints as C
+from .core import dims
 
 COL_LINE_ACTIVE = (0.92, 0.92, 0.92, 1.0)
 COL_LINE_OTHER = (0.55, 0.55, 0.55, 0.5)
@@ -24,6 +26,7 @@ COL_SELECTED = (1.0, 0.55, 0.12, 1.0)
 COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
+COL_DIM = (0.45, 0.75, 1.0, 0.95)  # quote: linee e testo
 
 # glifi ASCII-safe (niente simboli unicode: dipendono dal font UI)
 _CONSTRAINT_GLYPHS = {
@@ -96,6 +99,17 @@ def _draw_sketches():
             if selected_pts:
                 draw_points(selected_pts, COL_SELECTED, 9.0)
 
+        # linee di quota (estensioni, misura, tacchette, archi)
+        if is_active and any(c.type in (C.DISTANCE, C.ANGLE) for c in data.constraints):
+            model = props.load_model(obj)
+            dim_coords = []
+            for _cid, layout in dims.iter_layouts(model):
+                for start, end in layout.segments:
+                    dim_coords.append(mw @ Vector((start[0], start[1], 0.0)))
+                    dim_coords.append(mw @ Vector((end[0], end[1], 0.0)))
+            if dim_coords:
+                draw_lines(dim_coords, COL_DIM, 1.5)
+
     gpu.state.depth_test_set('LESS_EQUAL')
     gpu.state.blend_set('NONE')
 
@@ -123,14 +137,11 @@ def _draw_constraint_labels():
     blf.color(font, *COL_LABEL)
     stacked: dict[int, int] = {}  # più vincoli sulla stessa linea: impila i glifi
     for c in data.constraints:
-        if c.type == C.DISTANCE:
-            glyph = f"{c.value:.2f}"
-        elif c.type == C.ANGLE:
-            glyph = f"{math.degrees(c.value_angle):.1f}°"
-        else:
-            glyph = _CONSTRAINT_GLYPHS.get(c.type)
-            if glyph is None:
-                continue  # COINCIDENT: nessun glifo
+        if c.type in (C.DISTANCE, C.ANGLE):
+            continue  # disegnati come quote complete più sotto
+        glyph = _CONSTRAINT_GLYPHS.get(c.type)
+        if glyph is None:
+            continue  # COINCIDENT: nessun glifo
         # i vincoli a due linee mostrano il glifo su entrambe
         targets = (c.a, c.b) if c.type in C.LINE_LINE_TYPES else (c.a,)
         for line_id in targets:
@@ -149,6 +160,51 @@ def _draw_constraint_labels():
             stacked[line_id] = offset + 1
             blf.position(font, screen.x + 7, screen.y + 7 + offset * 16, 0)
             blf.draw(font, glyph)
+
+    _draw_dimension_texts(obj, region, rv3d, font)
+
+
+def _draw_dimension_texts(obj, region, rv3d, font):
+    """Testo delle quote: allineato alla linea di misura, mai capovolto."""
+    data = obj.sketch_cad
+    if not any(c.type in (C.DISTANCE, C.ANGLE) for c in data.constraints):
+        return
+    mw = obj.matrix_world
+    model = props.load_model(obj)
+    blf.color(font, *COL_DIM)
+    for _cid, layout in dims.iter_layouts(model):
+        tx, ty = layout.text_pos
+        screen = view3d_utils.location_3d_to_region_2d(
+            region, rv3d, mw @ Vector((tx, ty, 0.0)))
+        if screen is None:
+            continue
+        width, height = blf.dimensions(font, layout.text)
+
+        if layout.text_dir is None:
+            blf.position(font, screen.x - width / 2, screen.y - height / 2, 0)
+            blf.draw(font, layout.text)
+            continue
+
+        # angolo del testo in screen space, dalla proiezione della direzione
+        du, dv = layout.text_dir
+        screen2 = view3d_utils.location_3d_to_region_2d(
+            region, rv3d, mw @ Vector((tx + du * 0.05, ty + dv * 0.05, 0.0)))
+        angle = 0.0
+        if screen2 is not None and (screen2 - screen).length > 0.5:
+            angle = math.atan2(screen2.y - screen.y, screen2.x - screen.x)
+            if angle > math.pi / 2:
+                angle -= math.pi
+            elif angle <= -math.pi / 2:
+                angle += math.pi
+        cos_a, sin_a = math.cos(angle), math.sin(angle)
+        blf.enable(font, blf.ROTATION)
+        blf.rotation(font, angle)
+        # centrato lungo la quota, 5 px sopra la linea di misura
+        blf.position(font,
+                     screen.x - cos_a * width / 2 - sin_a * 5,
+                     screen.y - sin_a * width / 2 + cos_a * 5, 0)
+        blf.draw(font, layout.text)
+        blf.disable(font, blf.ROTATION)
 
 
 def register():

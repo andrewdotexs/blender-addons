@@ -4,6 +4,8 @@ from bpy_extras import view3d_utils
 from mathutils import Vector
 from mathutils.geometry import intersect_line_plane
 
+from .core import dims
+
 
 def mouse_to_plane(context, event, obj):
     """Proietta il mouse sul piano XY locale dello sketch → (u, v) o None."""
@@ -65,6 +67,26 @@ def line_under_mouse(context, event, obj, model, max_px=10.0):
         d = _dist_point_segment(mouse, sa, sb)
         if d < best_d:
             best = line.id
+            best_d = d
+    return best
+
+
+def dimension_under_mouse(context, event, obj, model, max_px=18.0):
+    """Id del vincolo la cui quota (testo) è entro max_px dal mouse, o None."""
+    region = context.region
+    rv3d = context.region_data
+    mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+    mw = obj.matrix_world
+    best = None
+    best_d = max_px
+    for cid, layout in dims.iter_layouts(model):
+        world = mw @ Vector((layout.text_pos[0], layout.text_pos[1], 0.0))
+        screen = view3d_utils.location_3d_to_region_2d(region, rv3d, world)
+        if screen is None:
+            continue
+        d = (screen - mouse).length
+        if d < best_d:
+            best = cid
             best_d = d
     return best
 

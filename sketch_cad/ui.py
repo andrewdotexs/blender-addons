@@ -54,6 +54,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row = cons.row(align=True)
             row.operator("sketch_cad.constrain_equal", text="Uguali")
             row.operator("sketch_cad.constrain_angle", text="Angolo")
+            cons.operator("sketch_cad.edit_dimension", icon='DRIVER_DISTANCE')
         for c in data.constraints:
             row = cons.row(align=True)
             row.label(text=C.LABELS.get(c.type, c.type))
