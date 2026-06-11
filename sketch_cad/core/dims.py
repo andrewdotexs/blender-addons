@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from . import geom
 from .constraints import ANGLE, DISTANCE, RADIUS
 
+# tipi di vincolo che producono una quota disegnata in viewport
+DIMENSIONED_TYPES = frozenset({DISTANCE, ANGLE, RADIUS})
+
 Vec2 = tuple[float, float]
 
 

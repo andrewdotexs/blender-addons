@@ -127,7 +127,8 @@ def _draw_sketches():
                 draw_points(selected_pts, COL_SELECTED, 9.0)
 
         # linee di quota (estensioni, misura, tacchette, archi)
-        if is_active and any(c.type in (C.DISTANCE, C.ANGLE) for c in data.constraints):
+        if is_active and any(c.type in dims.DIMENSIONED_TYPES
+                             for c in data.constraints):
             model = props.load_model(obj)
             dim_coords = []
             for _cid, layout in dims.iter_layouts(model):
@@ -194,7 +195,7 @@ def _draw_constraint_labels():
 def _draw_dimension_texts(obj, region, rv3d, font):
     """Testo delle quote: allineato alla linea di misura, mai capovolto."""
     data = obj.sketch_cad
-    if not any(c.type in (C.DISTANCE, C.ANGLE) for c in data.constraints):
+    if not any(c.type in dims.DIMENSIONED_TYPES for c in data.constraints):
         return
     mw = obj.matrix_world
     model = props.load_model(obj)
