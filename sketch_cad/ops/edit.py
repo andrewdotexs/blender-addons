@@ -1,9 +1,9 @@
-"""Editing dello sketch: selezione, cancellazione e trascinamento punti."""
+"""Editing dello sketch: selezione, cancellazione, trascinamento, trim."""
 
 import bpy
 
 from .. import convert, pick, props
-from ..core import solver
+from ..core import solver, trim
 
 
 def _delete_selection(obj) -> tuple[int, int, int] | None:
@@ -122,6 +122,69 @@ class SKETCHCAD_OT_delete_selected(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class SKETCHCAD_OT_trim(bpy.types.Operator):
+    bl_idname = "sketch_cad.trim"
+    bl_label = "Taglia (trim)"
+    bl_description = (
+        "Rimuove la porzione di linea, cerchio o arco cliccata, tagliando "
+        "alle intersezioni con le altre entità"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        self.trimmed = 0
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('KNIFE')
+        context.workspace.status_text_set(
+            "Click sulla porzione da rimuovere | Click dx / Esc: termina")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                self._click(context, event)
+                return {'RUNNING_MODAL'}
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context)
+        return {'RUNNING_MODAL'}
+
+    def _click(self, context, event):
+        uv = pick.mouse_to_plane(context, event, self.obj)
+        if uv is None:
+            return
+        model = props.load_model(self.obj)
+        eid = pick.line_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            eid = pick.circular_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            return
+        if trim.trim_at(model, eid, *uv):
+            props.save_model(model, self.obj)
+            convert.rebuild_profile_mesh(self.obj)
+            self.trimmed += 1
+            context.area.tag_redraw()
+
+    def _finish(self, context):
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        if self.trimmed:
+            self.report({'INFO'}, f"Rimosse {self.trimmed} porzioni")
+            return {'FINISHED'}
+        return {'CANCELLED'}
+
+
 class SKETCHCAD_OT_move_point(bpy.types.Operator):
     bl_idname = "sketch_cad.move_point"
     bl_label = "Muovi punto"
@@ -210,6 +273,7 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
 _classes = (
     SKETCHCAD_OT_select,
     SKETCHCAD_OT_delete_selected,
+    SKETCHCAD_OT_trim,
     SKETCHCAD_OT_move_point,
 )
 

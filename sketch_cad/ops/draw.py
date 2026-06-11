@@ -9,7 +9,8 @@ from mathutils import Vector
 from .. import convert, overlay, pick, props
 from ..core import geom, solver
 
-SNAP_PX = 12.0  # raggio di aggancio agli endpoint esistenti, in pixel
+SNAP_PX = 12.0   # raggio di aggancio agli endpoint esistenti, in pixel
+GRID_STEP = 0.1  # passo della griglia (snap con Ctrl), in unità modello
 
 
 class SKETCHCAD_OT_draw_line(bpy.types.Operator):
@@ -37,6 +38,7 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         self.prev_pid = None     # ultimo punto fissato
         self.preview_co = None   # (u, v) sotto il mouse
         self.snap_pid = None     # punto esistente agganciato
+        self.snap_kind = None    # 'POINT' | 'MID' | 'GRID' | None
         self.lines_added = 0
 
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
@@ -45,7 +47,7 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         context.window.cursor_modal_set('CROSSHAIR')
         context.workspace.status_text_set(
             "Click: aggiungi punto | click sul punto iniziale: chiudi profilo | "
-            "Click dx / Invio / Esc: termina")
+            "Ctrl: griglia | Click dx / Invio / Esc: termina")
         self._update_preview(context, event)
         return {'RUNNING_MODAL'}
 
@@ -72,12 +74,25 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
     def _update_preview(self, context, event):
         self.preview_co = pick.mouse_to_plane(context, event, self.obj)
         self.snap_pid = None
+        self.snap_kind = None
         if self.preview_co is not None:
             self.snap_pid = pick.point_under_mouse(
                 context, event, self.obj, self.model, SNAP_PX)
             if self.snap_pid is not None:
                 p = self.model.points[self.snap_pid]
                 self.preview_co = (p.u, p.v)
+                self.snap_kind = 'POINT'
+            else:
+                mid = pick.midpoint_under_mouse(
+                    context, event, self.obj, self.model, SNAP_PX)
+                if mid is not None:
+                    self.preview_co = mid
+                    self.snap_kind = 'MID'
+                elif event.ctrl:
+                    self.preview_co = (
+                        round(self.preview_co[0] / GRID_STEP) * GRID_STEP,
+                        round(self.preview_co[1] / GRID_STEP) * GRID_STEP)
+                    self.snap_kind = 'GRID'
         context.area.tag_redraw()
 
     def _place_point(self):
@@ -132,8 +147,13 @@ def _draw_preview(op):
         prev = mw @ Vector((p.u, p.v, 0.0))
         overlay.draw_lines([prev, current], overlay.COL_RUBBER, 1.5)
 
-    if op.snap_pid is not None:
+    snap_kind = getattr(op, 'snap_kind', 'POINT' if op.snap_pid else None)
+    if snap_kind == 'POINT':
         overlay.draw_points([current], overlay.COL_SNAP, 11.0)
+    elif snap_kind == 'MID':
+        overlay.draw_points([current], overlay.COL_DIM, 9.0)
+    elif snap_kind == 'GRID':
+        overlay.draw_points([current], overlay.COL_LABEL, 7.0)
     else:
         overlay.draw_points([current], overlay.COL_RUBBER, 5.0)
 

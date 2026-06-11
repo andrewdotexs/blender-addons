@@ -236,6 +236,28 @@ def test_sketch_cad_persistenza(module_name):
     assert len(obj4.data.vertices) > 4, "arco non tessellato nella mesh"
     print("OK: sketch_cad cerchi e archi")
 
+    # Slice 8: trim — cerchio + corda esatta, rimuovo la metà superiore:
+    # il taglio si aggancia (merge) agli endpoint della corda → mezzaluna chiusa
+    bpy.ops.sketch_cad.new_sketch()
+    obj5 = bpy.context.view_layer.objects.active
+    model15 = pkg.props.load_model(obj5)
+    ctr3 = model15.add_point(0.0, 0.0)
+    ca = model15.add_point(-1.0, 0.0)
+    cb = model15.add_point(1.0, 0.0)
+    model15.add_line(ca, cb)
+    circ2 = model15.add_circle(ctr3, 1.0)
+    pkg.props.save_model(model15, obj5)
+
+    model16 = pkg.props.load_model(obj5)
+    assert pkg.core.trim.trim_at(model16, circ2, 0.0, 1.0), "trim fallito"
+    pkg.props.save_model(model16, obj5)
+    n = pkg.convert.rebuild_profile_mesh(obj5)
+    assert not model16.circles and len(model16.arcs) == 1, "cerchio non convertito in arco"
+    new_arc = next(iter(model16.arcs.values()))
+    assert {new_arc.start, new_arc.end} == {ca, cb}, "merge dei punti di taglio mancato"
+    assert n == 1, f"la mezzaluna post-trim non chiude un profilo: {n}"
+    print("OK: sketch_cad trim con merge dei tagli")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

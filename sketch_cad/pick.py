@@ -71,6 +71,31 @@ def line_under_mouse(context, event, obj, model, max_px=10.0):
     return best
 
 
+def midpoint_under_mouse(context, event, obj, model, max_px=10.0):
+    """(u, v) del midpoint di linea entro max_px pixel dal mouse, o None."""
+    region = context.region
+    rv3d = context.region_data
+    mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+    mw = obj.matrix_world
+    best = None
+    best_d = max_px
+    for line in model.lines.values():
+        pa = model.points.get(line.a)
+        pb = model.points.get(line.b)
+        if pa is None or pb is None:
+            continue
+        mid = ((pa.u + pb.u) / 2, (pa.v + pb.v) / 2)
+        screen = view3d_utils.location_3d_to_region_2d(
+            region, rv3d, mw @ Vector((mid[0], mid[1], 0.0)))
+        if screen is None:
+            continue
+        d = (screen - mouse).length
+        if d < best_d:
+            best = mid
+            best_d = d
+    return best
+
+
 def circular_under_mouse(context, event, obj, model, max_px=10.0):
     """Id del cerchio o arco entro max_px pixel dal mouse, o None."""
     region = context.region
@@ -115,8 +140,11 @@ def circular_under_mouse(context, event, obj, model, max_px=10.0):
     return best
 
 
-def dimension_under_mouse(context, event, obj, model, max_px=18.0):
-    """Id del vincolo la cui quota (testo) è entro max_px dal mouse, o None."""
+def dimension_under_mouse(context, event, obj, model, max_px=18.0, types=None):
+    """Id del vincolo la cui quota (testo) è entro max_px dal mouse, o None.
+
+    types: insieme opzionale di tipi di vincolo ammessi.
+    """
     region = context.region
     rv3d = context.region_data
     mouse = Vector((event.mouse_region_x, event.mouse_region_y))
@@ -124,6 +152,8 @@ def dimension_under_mouse(context, event, obj, model, max_px=18.0):
     best = None
     best_d = max_px
     for cid, layout in dims.iter_layouts(model):
+        if types is not None and model.constraints[cid].type not in types:
+            continue
         world = mw @ Vector((layout.text_pos[0], layout.text_pos[1], 0.0))
         screen = view3d_utils.location_3d_to_region_2d(region, rv3d, world)
         if screen is None:
