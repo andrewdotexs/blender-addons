@@ -172,12 +172,23 @@ def sketches_collection(context):
     return coll
 
 
+def is_sketches_collection(coll) -> bool:
+    return coll.name == "Sketches" or coll.name.startswith("Sketches.")
+
+
 def normal_collection(context):
-    """Collection di destinazione per gli oggetti che NON sono sketch."""
+    """Collection di destinazione per gli oggetti che NON sono sketch.
+
+    Se la collection attiva è "Sketches", ripiega sulla prima collection
+    normale della scena (es. "Collection"), o sulla scene collection.
+    """
     coll = context.collection
-    if coll is None or coll.name == "Sketches" or coll.name.startswith("Sketches."):
-        return context.scene.collection
-    return coll
+    if coll is not None and not is_sketches_collection(coll):
+        return coll
+    for child in context.scene.collection.children:
+        if not is_sketches_collection(child):
+            return child
+    return context.scene.collection
 
 
 def linked_source(obj):

@@ -421,14 +421,26 @@ def test_sketch_cad_persistenza(module_name):
 
     # navigazione bidirezionale: Modifica sketch ⇄ Torna alla mesh
     # (visibilità mutuamente esclusiva: o lo sketch o il pezzo)
+    extrude_mod = sk_src.modifiers.get(pkg.convert.MODIFIER_NAME)
     bpy.ops.sketch_cad.edit_linked_sketch()
     assert not sk_src.hide_get(), "Modifica sketch non ha mostrato lo sketch"
     assert linked.hide_get(), "la mesh deve nascondersi mentre si edita lo sketch"
     assert bpy.context.view_layer.objects.active == sk_src
+    assert extrude_mod.show_viewport is False, \
+        "in modalità sketch l'estrusione deve essere spenta (niente gabbia wireframe)"
+
+    # auto-riparazione: una linked finita in Sketches (file vecchi) viene spostata
+    for coll in list(linked.users_collection):
+        coll.objects.unlink(linked)
+    bpy.data.collections["Sketches"].objects.link(linked)
+
     bpy.ops.sketch_cad.back_to_linked()
     assert sk_src.hide_get(), "Torna alla mesh non ha nascosto lo sketch"
     assert not linked.hide_get(), "Torna alla mesh non ha rimostrato la mesh"
     assert bpy.context.view_layer.objects.active == linked
+    assert extrude_mod.show_viewport is True, "estrusione non riattivata"
+    assert all(c.name != "Sketches" for c in linked.users_collection), \
+        "auto-riparazione collection mancata"
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     eval_faces = len(linked.evaluated_get(depsgraph).data.polygons)

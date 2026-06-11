@@ -186,6 +186,14 @@ class SKETCHCAD_OT_consolidate(bpy.types.Operator):
             context.collection.objects.link(backup)
             _move_to_sketches(context, backup)
 
+        # il bake usa la valutazione viewport: l'estrusione dev'essere attiva
+        # (potrebbe essere spenta dalla modalità sketch)
+        extrude_owner = obj if was_sketch else source
+        if extrude_owner is not None:
+            extrude = extrude_owner.modifiers.get(convert.MODIFIER_NAME)
+            if extrude is not None:
+                extrude.show_viewport = True
+
         # bake della geometria valutata (estrusione e modificatori inclusi)
         depsgraph = context.evaluated_depsgraph_get()
         eval_obj = obj.evaluated_get(depsgraph)
@@ -270,6 +278,10 @@ class SKETCHCAD_OT_edit_linked_sketch(bpy.types.Operator):
         context.view_layer.objects.active = source
         for linked in _linked_meshes_of(context, source):
             _set_hidden(linked, True)
+        # in modalità sketch si vede solo il disegno 2D, non il solido
+        extrude = source.modifiers.get(convert.MODIFIER_NAME)
+        if extrude is not None:
+            extrude.show_viewport = False
         return {'FINISHED'}
 
 
@@ -290,8 +302,19 @@ class SKETCHCAD_OT_back_to_linked(bpy.types.Operator):
         if not linked_meshes:
             self.report({'WARNING'}, "Nessuna mesh collegata a questo sketch")
             return {'CANCELLED'}
+        # l'estrusione torna attiva: è ciò che la mesh collegata mostra
+        extrude = sketch.modifiers.get(convert.MODIFIER_NAME)
+        if extrude is not None:
+            extrude.show_viewport = True
+        normal = convert.normal_collection(context)
         for linked in linked_meshes:
             _set_hidden(linked, False)
+            # auto-riparazione: una mesh collegata non sta in Sketches
+            if any(convert.is_sketches_collection(c)
+                   for c in linked.users_collection):
+                for coll in list(linked.users_collection):
+                    coll.objects.unlink(linked)
+                normal.objects.link(linked)
         for other in context.selected_objects:
             other.select_set(False)
         linked_meshes[0].select_set(True)
