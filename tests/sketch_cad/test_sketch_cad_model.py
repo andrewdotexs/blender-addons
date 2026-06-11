@@ -281,6 +281,41 @@ def test_add_constraint_punto_linea_validazioni():
         m.add_constraint(C.MIDPOINT, a, line)
 
 
+def test_apply_parameters_aggiorna_solo_le_quote_legate():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    c = m.add_point(4.0, 3.0)
+    lab = m.add_line(a, b)
+    lbc = m.add_line(b, c)
+    bound = m.add_constraint(C.DISTANCE, lab, value=4.0)
+    free = m.add_constraint(C.DISTANCE, lbc, value=3.0)
+    missing = m.add_constraint(C.ANGLE, lab, lbc, value=90.0)
+    m.constraints[bound].param = "spessore"
+    m.constraints[missing].param = "sparito"
+
+    count = m.apply_parameters({"spessore": 2.5})
+    assert count == 1
+    assert m.constraints[bound].value == 2.5
+    assert m.constraints[free].value == 3.0      # quota libera intatta
+    assert m.constraints[missing].value == 90.0  # parametro assente: valore tenuto
+
+
+def test_unbind_e_rename_parameter():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    line = m.add_line(a, b)
+    cid = m.add_constraint(C.DISTANCE, line, value=4.0)
+    m.constraints[cid].param = "vecchio"
+
+    assert m.rename_parameter("vecchio", "nuovo") == 1
+    assert m.constraints[cid].param == "nuovo"
+    assert m.unbind_parameter("nuovo") == 1
+    assert m.constraints[cid].param == ""
+    assert m.constraints[cid].value == 4.0  # il valore resta
+
+
 def test_delete_linea_rimuove_vincolo_punto_linea_ma_non_il_punto():
     m = SketchModel()
     a = m.add_point(0.0, 0.0)

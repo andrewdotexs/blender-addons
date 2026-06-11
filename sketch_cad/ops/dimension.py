@@ -56,15 +56,34 @@ class SKETCHCAD_OT_edit_dimension(bpy.types.Operator):
         context.area.tag_redraw()
 
 
+# gli items degli EnumProperty dinamici vanno tenuti referenziati (noto
+# problema bpy: le stringhe possono essere garbage-collected)
+_param_items_cache = []
+
+
+def _param_items(self, context):
+    global _param_items_cache
+    items = [('NONE', "— Nessuno —", "Quota a valore fisso")]
+    if context is not None and context.scene is not None:
+        for p in context.scene.sketch_cad_params:
+            items.append((p.name, p.name, f"= {p.value:.4g}"))
+    _param_items_cache = items
+    return items
+
+
 class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
     bl_idname = "sketch_cad.set_dimension_value"
     bl_label = "Valore quota"
-    bl_description = "Imposta il valore di una quota e risolve lo sketch"
+    bl_description = (
+        "Imposta il valore di una quota (o la lega a un parametro di scena) "
+        "e risolve lo sketch"
+    )
     bl_options = {'REGISTER', 'UNDO', 'INTERNAL'}
 
     constraint_id: bpy.props.IntProperty(options={'HIDDEN'})
     distance: bpy.props.FloatProperty(name="Distanza", min=0.0, subtype='DISTANCE')
     angle: bpy.props.FloatProperty(name="Angolo", subtype='ANGLE')
+    param: bpy.props.EnumProperty(name="Parametro", items=_param_items)
 
     @classmethod
     def poll(cls, context):
@@ -74,39 +93,52 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
     def invoke(self, context, event):
         model = props.load_model(context.active_object)
         c = model.constraints.get(self.constraint_id)
-        if c is None or c.type not in (C.DISTANCE, C.ANGLE, C.RADIUS):
+        if c is None or c.type not in C.VALUED_TYPES:
             return {'CANCELLED'}
         self._is_angle = c.type == C.ANGLE
         if self._is_angle:
             self.angle = math.radians(c.value)
         else:
             self.distance = c.value
+        scene_params = {p.name for p in context.scene.sketch_cad_params}
+        self.param = c.param if c.param in scene_params else 'NONE'
         return context.window_manager.invoke_props_dialog(self)
 
     def draw(self, context):
-        self.layout.prop(self, "angle" if self._is_angle else "distance")
+        layout = self.layout
+        if len(context.scene.sketch_cad_params):
+            layout.prop(self, "param")
+        if self.param == 'NONE':
+            layout.prop(self, "angle" if self._is_angle else "distance")
 
     def execute(self, context):
         obj = context.active_object
         model = props.load_model(obj)
         c = model.constraints.get(self.constraint_id)
-        if c is None or c.type not in (C.DISTANCE, C.ANGLE, C.RADIUS):
+        if c is None or c.type not in C.VALUED_TYPES:
             self.report({'WARNING'}, "Quota non trovata")
             return {'CANCELLED'}
         old_value = c.value
-        c.value = math.degrees(self.angle) if c.type == C.ANGLE else self.distance
+        old_param = c.param
+        c.param = "" if self.param == 'NONE' else self.param
+        if not c.param:
+            c.value = math.degrees(self.angle) if c.type == C.ANGLE else self.distance
         props.save_model(model, obj)
 
         result = convert.resolve_and_update(obj)
         if not result.ok:
             c.value = old_value
+            c.param = old_param
             props.save_model(model, obj)
             self.report({'ERROR'}, f"Valore rifiutato: {result.message}")
             return {'CANCELLED'}
         for area in context.screen.areas:
             if area.type == 'VIEW_3D':
                 area.tag_redraw()
-        self.report({'INFO'}, f"{C.LABELS[c.type]} aggiornato")
+        if c.param:
+            self.report({'INFO'}, f"{C.LABELS[c.type]} legato a '{c.param}'")
+        else:
+            self.report({'INFO'}, f"{C.LABELS[c.type]} aggiornato")
         return {'FINISHED'}
 
 

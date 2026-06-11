@@ -316,6 +316,51 @@ def test_sketch_cad_persistenza(module_name):
     assert len(model19.constraints) == 1, "vincolo midpoint non persistito"
     print("OK: sketch_cad snap topologici (midpoint vincolato)")
 
+    # Slice 11: parametri di scena — due sketch pilotati dallo stesso parametro
+    scene = bpy.context.scene
+    prm = scene.sketch_cad_params.add()
+    prm.name = "spessore"
+    prm.value = 1.0
+
+    def _sketch_with_bound_line():
+        bpy.ops.sketch_cad.new_sketch()
+        sk_obj = bpy.context.view_layer.objects.active
+        m = pkg.props.load_model(sk_obj)
+        pa = m.add_point(0.0, 0.0)
+        pb = m.add_point(4.0, 0.0)
+        line_id = m.add_line(pa, pb)
+        cid = m.add_constraint(consts.DISTANCE, line_id, value=4.0)
+        m.constraints[cid].param = "spessore"
+        pkg.props.save_model(m, sk_obj)
+        result = pkg.convert.resolve_and_update(sk_obj)
+        assert result.ok, f"solve con parametro fallito: {result.message}"
+        return sk_obj, pa, pb, cid
+
+    def _length(sk_obj, pa, pb):
+        m = pkg.props.load_model(sk_obj)
+        return math.hypot(m.points[pb].u - m.points[pa].u,
+                          m.points[pb].v - m.points[pa].v)
+
+    sk1, a1, b1, cid1 = _sketch_with_bound_line()
+    sk2, a2, b2, _ = _sketch_with_bound_line()
+    assert abs(_length(sk1, a1, b1) - 1.0) < 1e-6, "parametro non applicato"
+    assert abs(_length(sk2, a2, b2) - 1.0) < 1e-6
+
+    # il cambio del parametro propaga a TUTTI gli sketch (update callback)
+    prm = scene.sketch_cad_params[0]
+    prm.value = 2.5
+    assert abs(_length(sk1, a1, b1) - 2.5) < 1e-6, "propagazione fallita su sk1"
+    assert abs(_length(sk2, a2, b2) - 2.5) < 1e-6, "propagazione fallita su sk2"
+
+    # la rimozione slega le quote senza toccare la geometria
+    bpy.ops.sketch_cad.remove_param(param_name="spessore")
+    assert len(scene.sketch_cad_params) == 0
+    m_check = pkg.props.load_model(sk1)
+    bound = m_check.constraints[cid1]
+    assert bound.param == "", "quota non slegata dopo la rimozione del parametro"
+    assert abs(bound.value - 2.5) < 1e-6, "valore perso nello slegamento"
+    print("OK: sketch_cad parametri condivisi tra sketch")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

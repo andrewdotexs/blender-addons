@@ -52,10 +52,14 @@ def rebuild_profile_mesh(obj) -> int:
 def resolve_and_update(obj, dragged=None) -> solver.SolveResult:
     """Risolve i vincoli e, se ok, persiste e rigenera la mesh-profilo.
 
-    In caso di fallimento i props restano intatti: la geometria rimane
-    all'ultima soluzione valida.
+    Le quote legate a un parametro di scena ricevono il suo valore prima
+    del solve. In caso di fallimento i props restano intatti: la geometria
+    rimane all'ultima soluzione valida.
     """
     model = props.load_model(obj)
+    scene = bpy.context.scene
+    if scene is not None:
+        model.apply_parameters(props.scene_parameters(scene))
     result = solver.solve(model, dragged)
     if result.ok:
         props.save_model(model, obj)

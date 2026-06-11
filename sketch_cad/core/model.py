@@ -156,6 +156,37 @@ class SketchModel:
     def remove_constraint(self, cid: int) -> None:
         self.constraints.pop(cid, None)
 
+    def apply_parameters(self, parameters: dict[str, float]) -> int:
+        """Aggiorna i valori delle quote legate a un parametro; ritorna quante.
+
+        I binding verso parametri assenti dal dizionario restano al loro
+        valore corrente: un parametro sparito non rompe la geometria.
+        """
+        count = 0
+        for c in self.constraints.values():
+            if c.param and c.param in parameters:
+                c.value = parameters[c.param]
+                count += 1
+        return count
+
+    def unbind_parameter(self, name: str) -> int:
+        """Slega dal parametro le quote che lo usano (il valore resta)."""
+        count = 0
+        for c in self.constraints.values():
+            if c.param == name:
+                c.param = ""
+                count += 1
+        return count
+
+    def rename_parameter(self, old: str, new: str) -> int:
+        """Aggiorna i binding dopo il rename di un parametro."""
+        count = 0
+        for c in self.constraints.values():
+            if c.param == old:
+                c.param = new
+                count += 1
+        return count
+
     def delete_entities(self, ids: set[int]) -> tuple[int, int, int]:
         """Rimuove entità (punti, linee, cerchi, archi) a cascata; id ignoti ignorati.
 

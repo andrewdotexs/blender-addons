@@ -27,8 +27,8 @@
 
 ## Nuove funzionalità (**prima di implementarle ragioniamo assieme**) (priorità bassa)
 
-- 💬 Aggiungere la gestione parametrica con la possibilità di assegnare lo stesso parametro a più dimensioni della geometria
-  → *in discussione: tabella parametri + binding sulle quote; da decidere se per-sketch o per-file*
+- ✅ **Risolto — fase 1 (Slice 11)** — Aggiungere la gestione parametrica con la possibilità di assegnare lo stesso parametro a più dimensioni della geometria
+  → *tabella parametri per scena (pannello "Parametri"); le quote si legano dal dialog Modifica quota; cambio → propagazione a tutti gli sketch. Fase 2 pianificata: espressioni (`spessore*2+0.5`)*
 
 - 💬 Implementare la conversione da scketch a mesh di Blender nativa. Le modifiche fatte sullo sketch dovranno riflettersi sulla mesh nativa. Tutte le operazioni di modifica eseguite sulla mesh nativa, dovranno poter essere modificate (nei loro parametri) e/o cancellate (ritornando alla situazione pre-modifica)
   → *in discussione: la riparametrizzazione delle modifiche native non è tracciabile in Blender; opzioni realistiche: (a) "Applica" one-way con bake della catena, (b) feature-stack interno che rigenera la mesh*

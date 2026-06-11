@@ -1,6 +1,6 @@
 """Operatori di Sketch CAD."""
 
-from . import constrain, dimension, draw, edit, sketch, solidify
+from . import constrain, dimension, draw, edit, params, sketch, solidify
 
 _modules = (
     sketch,
@@ -8,6 +8,7 @@ _modules = (
     edit,
     constrain,
     dimension,
+    params,
     solidify,
 )
 

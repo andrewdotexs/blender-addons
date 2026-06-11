@@ -10,10 +10,10 @@ import math
 from dataclasses import dataclass
 
 from . import geom
-from .constraints import ANGLE, DISTANCE, RADIUS
+from .constraints import ANGLE, DISTANCE, RADIUS, VALUED_TYPES
 
 # tipi di vincolo che producono una quota disegnata in viewport
-DIMENSIONED_TYPES = frozenset({DISTANCE, ANGLE, RADIUS})
+DIMENSIONED_TYPES = VALUED_TYPES
 
 Vec2 = tuple[float, float]
 
@@ -176,5 +176,7 @@ def iter_layouts(model) -> list[tuple[int, DimLayout]]:
                 layout = layout_radial((ctr.u, ctr.v), radius, c.value,
                                        t1 + sweep / 2)
         if layout is not None:
+            if c.param:
+                layout.text = f"{c.param}: {layout.text}"
             result.append((c.id, layout))
     return result

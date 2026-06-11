@@ -28,6 +28,9 @@ POINT_LINE_TYPES = frozenset({MIDPOINT, POINT_ON_LINE})  # a = punto, b = linea
 TYPES = (POINT_POINT_TYPES | LINE_TYPES | LINE_LINE_TYPES | CIRCULAR_TYPES
          | POINT_LINE_TYPES)
 
+# vincoli con un valore numerico (quotabili e legabili a un parametro)
+VALUED_TYPES = frozenset({DISTANCE, ANGLE, RADIUS})
+
 LABELS = {
     COINCIDENT: "Coincidenti",
     HORIZONTAL: "Orizzontale",
@@ -49,5 +52,6 @@ class Constraint:
     type: str
     a: int            # linea (LINE/LINE_LINE) o primo punto (COINCIDENT)
     b: int = 0        # seconda linea (LINE_LINE) o secondo punto (COINCIDENT)
-    value: float = 0.0  # lunghezza per DISTANCE, gradi per ANGLE
+    value: float = 0.0  # lunghezza per DISTANCE/RADIUS, gradi per ANGLE
     offset: float = 0.3  # distanza della linea di quota dall'entità (DISTANCE)
+    param: str = ""   # nome del parametro che pilota value ("" = valore fisso)

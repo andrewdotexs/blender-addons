@@ -33,6 +33,31 @@ def _on_constraint_value_update(self, context):
     convert.resolve_and_update(obj)
 
 
+def _on_param_value_update(self, context):
+    """Un parametro è cambiato: re-solve di tutti gli sketch che lo usano."""
+    if _suspend_updates:
+        return
+    scene = self.id_data
+    if scene is None:
+        return
+    from . import convert
+    for obj in scene.objects:
+        if not obj.sketch_cad.is_sketch:
+            continue
+        if any(c.param == self.name for c in obj.sketch_cad.constraints):
+            convert.resolve_and_update(obj)
+
+
+class SketchParamProp(bpy.types.PropertyGroup):
+    # il nome del parametro è la property built-in `name`
+    value: bpy.props.FloatProperty(default=1.0, update=_on_param_value_update)
+
+
+def scene_parameters(scene) -> dict[str, float]:
+    """Dizionario {nome: valore} dei parametri della scena."""
+    return {p.name: p.value for p in scene.sketch_cad_params}
+
+
 class SketchPointProp(bpy.types.PropertyGroup):
     id: bpy.props.IntProperty()
     co: bpy.props.FloatVectorProperty(size=2)
@@ -73,6 +98,7 @@ class SketchConstraintProp(bpy.types.PropertyGroup):
     value_angle: bpy.props.FloatProperty(
         subtype='ANGLE', update=_on_constraint_value_update)
     offset: bpy.props.FloatProperty(default=0.3)  # posizione linea di quota
+    param: bpy.props.StringProperty()  # nome del parametro legato ("" = nessuno)
 
 
 class SketchCadObjectData(bpy.types.PropertyGroup):
@@ -111,7 +137,7 @@ def load_model(obj) -> SketchModel:
     for c in data.constraints:
         value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
         model.constraints[c.id] = Constraint(
-            c.id, c.type, c.a, c.b, value, offset=c.offset)
+            c.id, c.type, c.a, c.b, value, offset=c.offset, param=c.param)
     model.next_id = max(data.next_id, 1)
     return model
 
@@ -161,6 +187,7 @@ def save_model(model: SketchModel, obj) -> None:
             elif c.type == ANGLE:
                 item.value_angle = math.radians(c.value)
             item.offset = c.offset
+            item.param = c.param
         data.next_id = model.next_id
     finally:
         _suspend_updates = False
@@ -173,6 +200,7 @@ _classes = (
     SketchArcProp,
     SketchConstraintProp,
     SketchCadObjectData,
+    SketchParamProp,
 )
 
 
@@ -180,9 +208,12 @@ def register():
     for cls in _classes:
         bpy.utils.register_class(cls)
     bpy.types.Object.sketch_cad = bpy.props.PointerProperty(type=SketchCadObjectData)
+    bpy.types.Scene.sketch_cad_params = bpy.props.CollectionProperty(
+        type=SketchParamProp)
 
 
 def unregister():
+    del bpy.types.Scene.sketch_cad_params
     del bpy.types.Object.sketch_cad
     for cls in reversed(_classes):
         bpy.utils.unregister_class(cls)

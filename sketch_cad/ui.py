@@ -23,6 +23,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         obj = context.active_object
         if obj is None or not obj.sketch_cad.is_sketch:
             layout.label(text="Nessuno sketch attivo", icon='INFO')
+            _draw_params(layout, context)
             return
 
         data = obj.sketch_cad
@@ -75,7 +76,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         for c in data.constraints:
             row = cons.row(align=True)
             row.label(text=C.LABELS.get(c.type, c.type))
-            if c.type in (C.DISTANCE, C.RADIUS):
+            if c.param:
+                row.label(text=f"{c.param} = {c.value:.4g}", icon='DRIVER')
+            elif c.type in (C.DISTANCE, C.RADIUS):
                 row.prop(c, "value", text="")
             elif c.type == C.ANGLE:
                 row.prop(c, "value_angle", text="")
@@ -99,6 +102,24 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             identifier = convert.depth_prop_identifier(mod.node_group)
             if identifier is not None:
                 solid.prop(mod, f'["{identifier}"]', text="Profondità")
+
+        _draw_params(layout, context)
+
+
+def _draw_params(layout, context):
+    """Tabella dei parametri di scena (condivisi da tutti gli sketch)."""
+    box = layout.box()
+    row = box.row(align=True)
+    row.label(text="Parametri", icon='DRIVER')
+    row.operator("sketch_cad.add_param", text="", icon='ADD')
+    for p in context.scene.sketch_cad_params:
+        row = box.row(align=True)
+        row.label(text=p.name)
+        row.prop(p, "value", text="")
+        op = row.operator("sketch_cad.rename_param", text="", icon='GREASEPENCIL')
+        op.old_name = p.name
+        op = row.operator("sketch_cad.remove_param", text="", icon='X')
+        op.param_name = p.name
 
 
 _classes = (
