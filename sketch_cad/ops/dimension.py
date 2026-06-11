@@ -6,7 +6,7 @@ import bpy
 
 from .. import convert, pick, props
 from ..core import constraints as C
-from ..core import solver
+from ..core import expr, solver
 
 
 class SKETCHCAD_OT_edit_dimension(bpy.types.Operator):
@@ -63,12 +63,18 @@ _param_items_cache = []
 
 def _param_items(self, context):
     global _param_items_cache
-    items = [('NONE', "— Nessuno —", "Quota a valore fisso")]
+    items = [('NONE', "— Scegli —", "Scorciatoia: inserisce un parametro")]
     if context is not None and context.scene is not None:
         for p in context.scene.sketch_cad_params:
             items.append((p.name, p.name, f"= {p.value:.4g}"))
     _param_items_cache = items
     return items
+
+
+def _on_param_pick(self, context):
+    """La scelta dal menu è una scorciatoia: scrive il nome nell'espressione."""
+    if self.param != 'NONE':
+        self.expression = self.param
 
 
 class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
@@ -83,7 +89,11 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
     constraint_id: bpy.props.IntProperty(options={'HIDDEN'})
     distance: bpy.props.FloatProperty(name="Distanza", min=0.0, subtype='DISTANCE')
     angle: bpy.props.FloatProperty(name="Angolo", subtype='ANGLE')
-    param: bpy.props.EnumProperty(name="Parametro", items=_param_items)
+    param: bpy.props.EnumProperty(
+        name="Parametro", items=_param_items, update=_on_param_pick)
+    expression: bpy.props.StringProperty(
+        name="Espressione",
+        description="es. spessore*2 + 0.5 — vuoto = valore fisso")
 
     @classmethod
     def poll(cls, context):
@@ -100,15 +110,16 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
             self.angle = math.radians(c.value)
         else:
             self.distance = c.value
-        scene_params = {p.name for p in context.scene.sketch_cad_params}
-        self.param = c.param if c.param in scene_params else 'NONE'
+        self.expression = c.param
+        self.param = 'NONE'
         return context.window_manager.invoke_props_dialog(self)
 
     def draw(self, context):
         layout = self.layout
         if len(context.scene.sketch_cad_params):
             layout.prop(self, "param")
-        if self.param == 'NONE':
+            layout.prop(self, "expression")
+        if not self.expression.strip():
             layout.prop(self, "angle" if self._is_angle else "distance")
 
     def execute(self, context):
@@ -118,9 +129,16 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
         if c is None or c.type not in C.VALUED_TYPES:
             self.report({'WARNING'}, "Quota non trovata")
             return {'CANCELLED'}
+        expression = self.expression.strip()
+        if expression:
+            try:
+                expr.evaluate(expression, props.scene_parameters(context.scene))
+            except expr.ExprError as error:
+                self.report({'ERROR'}, f"Espressione non valida: {error}")
+                return {'CANCELLED'}
         old_value = c.value
         old_param = c.param
-        c.param = "" if self.param == 'NONE' else self.param
+        c.param = expression
         if not c.param:
             c.value = math.degrees(self.angle) if c.type == C.ANGLE else self.distance
         props.save_model(model, obj)

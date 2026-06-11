@@ -5,16 +5,30 @@ SketchModel è la rappresentazione runtime su cui lavorano operatori e solver.
 load_model/save_model fanno la conversione completa.
 """
 
+import contextlib
 import math
 
 import bpy
 
+from .core import expr
 from .core.constraints import ANGLE, DISTANCE, RADIUS, Constraint
 from .core.model import Arc, Circle, Line, Point, SketchModel
 
-# True mentre save_model riscrive le collection: gli update callback delle
-# property non devono reagire alle nostre stesse scritture.
+# True mentre scriviamo noi stessi nelle collection (save_model, refresh
+# dei parametri): gli update callback non devono reagire.
 _suspend_updates = False
+
+
+@contextlib.contextmanager
+def suspended_updates():
+    """Sospende gli update callback per le scritture interne."""
+    global _suspend_updates
+    previous = _suspend_updates
+    _suspend_updates = True
+    try:
+        yield
+    finally:
+        _suspend_updates = previous
 
 
 def _on_constraint_value_update(self, context):
@@ -33,29 +47,58 @@ def _on_constraint_value_update(self, context):
     convert.resolve_and_update(obj)
 
 
-def _on_param_value_update(self, context):
-    """Un parametro è cambiato: re-solve di tutti gli sketch che lo usano."""
+def _on_param_update(self, context):
+    """Un parametro è cambiato (valore o espressione): ricalcola e propaga."""
     if _suspend_updates:
         return
     scene = self.id_data
     if scene is None:
         return
-    from . import convert
-    for obj in scene.objects:
-        if not obj.sketch_cad.is_sketch:
-            continue
-        if any(c.param == self.name for c in obj.sketch_cad.constraints):
-            convert.resolve_and_update(obj)
+    refresh_and_resolve(scene)
 
 
 class SketchParamProp(bpy.types.PropertyGroup):
     # il nome del parametro è la property built-in `name`
-    value: bpy.props.FloatProperty(default=1.0, update=_on_param_value_update)
+    value: bpy.props.FloatProperty(default=1.0, update=_on_param_update)
+    # espressione del parametro derivato ("" = valore diretto)
+    expression: bpy.props.StringProperty(update=_on_param_update)
+
+
+def raw_parameters(scene) -> dict[str, tuple[float, str]]:
+    """Tabella grezza {nome: (valore_cache, espressione)} della scena."""
+    return {p.name: (p.value, p.expression) for p in scene.sketch_cad_params}
 
 
 def scene_parameters(scene) -> dict[str, float]:
-    """Dizionario {nome: valore} dei parametri della scena."""
-    return {p.name: p.value for p in scene.sketch_cad_params}
+    """Dizionario {nome: valore} con le espressioni già risolte."""
+    values, _errors = expr.resolve_parameters(raw_parameters(scene))
+    return values
+
+
+def refresh_parameters(scene) -> dict[str, str]:
+    """Ricalcola i parametri derivati scrivendone i valori nei props.
+
+    Ritorna {nome: errore} per i parametri non valutabili (restano alla
+    cache).
+    """
+    values, errors = expr.resolve_parameters(raw_parameters(scene))
+    with suspended_updates():
+        for p in scene.sketch_cad_params:
+            if p.expression and p.name in values:
+                p.value = values[p.name]
+    return errors
+
+
+def refresh_and_resolve(scene) -> dict[str, str]:
+    """Ricalcola i parametri e ri-risolve gli sketch che ne usano qualcuno."""
+    errors = refresh_parameters(scene)
+    from . import convert  # import locale: convert importa già props
+    for obj in scene.objects:
+        if not obj.sketch_cad.is_sketch:
+            continue
+        if any(c.param for c in obj.sketch_cad.constraints):
+            convert.resolve_and_update(obj)
+    return errors
 
 
 class SketchPointProp(bpy.types.PropertyGroup):
@@ -143,9 +186,7 @@ def load_model(obj) -> SketchModel:
 
 
 def save_model(model: SketchModel, obj) -> None:
-    global _suspend_updates
-    _suspend_updates = True
-    try:
+    with suspended_updates():
         data = obj.sketch_cad
         data.points.clear()
         data.lines.clear()
@@ -189,8 +230,6 @@ def save_model(model: SketchModel, obj) -> None:
             item.offset = c.offset
             item.param = c.param
         data.next_id = model.next_id
-    finally:
-        _suspend_updates = False
 
 
 _classes = (

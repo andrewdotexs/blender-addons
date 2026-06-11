@@ -7,6 +7,7 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 
 from dataclasses import dataclass
 
+from . import expr
 from .constraints import (CIRCULAR_TYPES, COINCIDENT, LINE_LINE_TYPES,
                           POINT_LINE_TYPES, POINT_POINT_TYPES, TYPES,
                           Constraint)
@@ -157,33 +158,47 @@ class SketchModel:
         self.constraints.pop(cid, None)
 
     def apply_parameters(self, parameters: dict[str, float]) -> int:
-        """Aggiorna i valori delle quote legate a un parametro; ritorna quante.
+        """Valuta le espressioni delle quote legate; ritorna quante aggiornate.
 
-        I binding verso parametri assenti dal dizionario restano al loro
-        valore corrente: un parametro sparito non rompe la geometria.
+        c.param è un'espressione (un nome di parametro è il caso degenere).
+        Espressioni non valutabili (parametro sparito, errore) lasciano il
+        valore corrente: una tabella incompleta non rompe la geometria.
         """
         count = 0
         for c in self.constraints.values():
-            if c.param and c.param in parameters:
-                c.value = parameters[c.param]
+            if not c.param:
+                continue
+            try:
+                c.value = expr.evaluate(c.param, parameters)
                 count += 1
+            except expr.ExprError:
+                continue
         return count
 
     def unbind_parameter(self, name: str) -> int:
-        """Slega dal parametro le quote che lo usano (il valore resta)."""
+        """Slega le quote la cui espressione usa il parametro (il valore resta)."""
         count = 0
         for c in self.constraints.values():
-            if c.param == name:
+            if not c.param:
+                continue
+            try:
+                refers = name in expr.parse_names(c.param)
+            except expr.ExprError:
+                refers = c.param == name
+            if refers:
                 c.param = ""
                 count += 1
         return count
 
     def rename_parameter(self, old: str, new: str) -> int:
-        """Aggiorna i binding dopo il rename di un parametro."""
+        """Aggiorna le espressioni delle quote dopo il rename di un parametro."""
         count = 0
         for c in self.constraints.values():
-            if c.param == old:
-                c.param = new
+            if not c.param:
+                continue
+            renamed = expr.rename_in_expression(c.param, old, new)
+            if renamed != c.param:
+                c.param = renamed
                 count += 1
         return count
 

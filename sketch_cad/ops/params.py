@@ -1,8 +1,9 @@
-"""Gestione dei parametri di scena (tabella nome → valore)."""
+"""Gestione dei parametri di scena (tabella nome → valore/espressione)."""
 
 import bpy
 
 from .. import props
+from ..core import expr
 
 
 def _sketches(scene):
@@ -21,9 +22,10 @@ class SKETCHCAD_OT_add_param(bpy.types.Operator):
         n = 1
         while f"param{n}" in existing:
             n += 1
-        item = params.add()
-        item.name = f"param{n}"
-        item.value = 1.0
+        with props.suspended_updates():
+            item = params.add()
+            item.name = f"param{n}"
+            item.value = 1.0
         return {'FINISHED'}
 
 
@@ -31,7 +33,7 @@ class SKETCHCAD_OT_remove_param(bpy.types.Operator):
     bl_idname = "sketch_cad.remove_param"
     bl_label = "Rimuovi parametro"
     bl_description = (
-        "Rimuove il parametro; le quote legate tornano a valore fisso "
+        "Rimuove il parametro; le quote che lo usano tornano a valore fisso "
         "(la geometria non cambia)"
     )
     bl_options = {'REGISTER', 'UNDO'}
@@ -54,6 +56,7 @@ class SKETCHCAD_OT_remove_param(bpy.types.Operator):
                 props.save_model(model, obj)
                 unbound += count
         params.remove(index)
+        props.refresh_parameters(scene)  # i derivati che lo usavano vanno in errore
 
         if unbound:
             self.report({'INFO'},
@@ -61,49 +64,85 @@ class SKETCHCAD_OT_remove_param(bpy.types.Operator):
         return {'FINISHED'}
 
 
-class SKETCHCAD_OT_rename_param(bpy.types.Operator):
-    bl_idname = "sketch_cad.rename_param"
-    bl_label = "Rinomina parametro"
-    bl_description = "Rinomina il parametro aggiornando tutte le quote legate"
+class SKETCHCAD_OT_edit_param(bpy.types.Operator):
+    bl_idname = "sketch_cad.edit_param"
+    bl_label = "Modifica parametro"
+    bl_description = (
+        "Rinomina il parametro e/o lo definisce con un'espressione di altri "
+        "parametri (es. base*2); il rename aggiorna tutte le quote e le "
+        "espressioni che lo usano"
+    )
     bl_options = {'REGISTER', 'UNDO'}
 
     old_name: bpy.props.StringProperty(options={'HIDDEN'})
-    new_name: bpy.props.StringProperty(name="Nuovo nome")
+    new_name: bpy.props.StringProperty(name="Nome")
+    expression: bpy.props.StringProperty(
+        name="Espressione",
+        description="es. base*2 + 0.5 — vuoto = valore diretto")
 
     def invoke(self, context, event):
+        target = next((p for p in context.scene.sketch_cad_params
+                       if p.name == self.old_name), None)
+        if target is None:
+            return {'CANCELLED'}
         self.new_name = self.old_name
+        self.expression = target.expression
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         scene = context.scene
-        new = self.new_name.strip()
-        if not new.isidentifier():
-            self.report({'ERROR'},
-                        "Nome non valido: lettere, numeri e _ senza spazi "
-                        "(servirà per le espressioni)")
-            return {'CANCELLED'}
-        if new == self.old_name:
-            return {'CANCELLED'}
-        if any(p.name == new for p in scene.sketch_cad_params):
-            self.report({'ERROR'}, f"Esiste già un parametro '{new}'")
-            return {'CANCELLED'}
         target = next((p for p in scene.sketch_cad_params
                        if p.name == self.old_name), None)
         if target is None:
             return {'CANCELLED'}
 
-        target.name = new
-        for obj in _sketches(scene):
-            model = props.load_model(obj)
-            if model.rename_parameter(self.old_name, new):
-                props.save_model(model, obj)
+        new = self.new_name.strip()
+        expression = self.expression.strip()
+        if not new.isidentifier():
+            self.report({'ERROR'},
+                        "Nome non valido: lettere, numeri e _ senza spazi")
+            return {'CANCELLED'}
+        if new != self.old_name and any(
+                p.name == new for p in scene.sketch_cad_params):
+            self.report({'ERROR'}, f"Esiste già un parametro '{new}'")
+            return {'CANCELLED'}
+
+        # prova di valutazione sulla tabella come risulterebbe dopo l'edit
+        trial = props.raw_parameters(scene)
+        del trial[self.old_name]
+        trial[new] = (target.value, expression)
+        if new != self.old_name:
+            trial = {name: (val, expr.rename_in_expression(e, self.old_name, new))
+                     for name, (val, e) in trial.items()}
+        _values, errors = expr.resolve_parameters(trial)
+        if new in errors:
+            self.report({'ERROR'}, f"Espressione non valida: {errors[new]}")
+            return {'CANCELLED'}
+
+        with props.suspended_updates():
+            target.name = new
+            target.expression = (expr.rename_in_expression(
+                expression, self.old_name, new) if new != self.old_name
+                else expression)
+            if new != self.old_name:
+                for p in scene.sketch_cad_params:
+                    if p != target and p.expression:
+                        p.expression = expr.rename_in_expression(
+                            p.expression, self.old_name, new)
+        if new != self.old_name:
+            for obj in _sketches(scene):
+                model = props.load_model(obj)
+                if model.rename_parameter(self.old_name, new):
+                    props.save_model(model, obj)
+
+        props.refresh_and_resolve(scene)
         return {'FINISHED'}
 
 
 _classes = (
     SKETCHCAD_OT_add_param,
     SKETCHCAD_OT_remove_param,
-    SKETCHCAD_OT_rename_param,
+    SKETCHCAD_OT_edit_param,
 )
 
 

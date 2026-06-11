@@ -2,9 +2,9 @@
 
 import bpy
 
-from . import convert
+from . import convert, props
 from .core import constraints as C
-from .core import solver
+from .core import expr, solver
 
 
 class SKETCHCAD_PT_main(bpy.types.Panel):
@@ -112,11 +112,18 @@ def _draw_params(layout, context):
     row = box.row(align=True)
     row.label(text="Parametri", icon='DRIVER')
     row.operator("sketch_cad.add_param", text="", icon='ADD')
-    for p in context.scene.sketch_cad_params:
+    params = context.scene.sketch_cad_params
+    errors = {}
+    if len(params):
+        _values, errors = expr.resolve_parameters(props.raw_parameters(context.scene))
+    for p in params:
         row = box.row(align=True)
-        row.label(text=p.name)
-        row.prop(p, "value", text="")
-        op = row.operator("sketch_cad.rename_param", text="", icon='GREASEPENCIL')
+        row.label(text=p.name, icon='ERROR' if p.name in errors else 'NONE')
+        if p.expression:
+            row.label(text=f"= {p.expression}  ({p.value:.4g})")
+        else:
+            row.prop(p, "value", text="")
+        op = row.operator("sketch_cad.edit_param", text="", icon='GREASEPENCIL')
         op.old_name = p.name
         op = row.operator("sketch_cad.remove_param", text="", icon='X')
         op.param_name = p.name

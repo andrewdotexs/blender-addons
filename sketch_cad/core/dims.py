@@ -177,6 +177,7 @@ def iter_layouts(model) -> list[tuple[int, DimLayout]]:
                                        t1 + sweep / 2)
         if layout is not None:
             if c.param:
-                layout.text = f"{c.param}: {layout.text}"
+                prefix = c.param if len(c.param) <= 14 else "fx"
+                layout.text = f"{prefix}: {layout.text}"
             result.append((c.id, layout))
     return result

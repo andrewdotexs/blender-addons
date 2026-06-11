@@ -361,6 +361,42 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(bound.value - 2.5) < 1e-6, "valore perso nello slegamento"
     print("OK: sketch_cad parametri condivisi tra sketch")
 
+    # Slice 12: espressioni — parametro derivato e quota con espressione
+    prm_base = scene.sketch_cad_params.add()
+    prm_base.name = "base"
+    prm_base.value = 2.0
+    prm_derived = scene.sketch_cad_params.add()
+    prm_derived.name = "doppio"
+    prm_derived.expression = "base * 2"  # il callback ricalcola subito
+    assert abs(scene.sketch_cad_params["doppio"].value - 4.0) < 1e-9, \
+        "parametro derivato non calcolato"
+
+    sk3, a3, b3, cid3 = _sketch_with_bound_line()  # legato a "spessore" (sparito)
+    m_expr = pkg.props.load_model(sk3)
+    m_expr.constraints[cid3].param = "base + 1"
+    pkg.props.save_model(m_expr, sk3)
+    result = pkg.convert.resolve_and_update(sk3)
+    assert result.ok
+    assert abs(_length(sk3, a3, b3) - 3.0) < 1e-6, "espressione quota non applicata"
+
+    # cambio base → derivato e quota seguono
+    scene.sketch_cad_params["base"].value = 3.0
+    assert abs(scene.sketch_cad_params["doppio"].value - 6.0) < 1e-9, \
+        "derivato non aggiornato"
+    assert abs(_length(sk3, a3, b3) - 4.0) < 1e-6, "quota con espressione non propagata"
+
+    # rename via operatore: aggiorna espressioni di parametri e quote
+    bpy.ops.sketch_cad.edit_param(old_name="base", new_name="larghezza",
+                                  expression="")
+    assert scene.sketch_cad_params["doppio"].expression == "larghezza * 2", \
+        "rename non propagato all'espressione del derivato"
+    m_after = pkg.props.load_model(sk3)
+    assert m_after.constraints[cid3].param == "larghezza + 1", \
+        "rename non propagato all'espressione della quota"
+    scene.sketch_cad_params["larghezza"].value = 5.0
+    assert abs(_length(sk3, a3, b3) - 6.0) < 1e-6, "catena rotta dopo il rename"
+    print("OK: sketch_cad espressioni e parametri derivati")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
