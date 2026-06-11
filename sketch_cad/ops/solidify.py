@@ -234,12 +234,24 @@ class SKETCHCAD_OT_consolidate(bpy.types.Operator):
         return {'FINISHED'}
 
 
+def _linked_meshes_of(context, sketch):
+    return [o for o in context.scene.objects
+            if convert.linked_source(o) == sketch]
+
+
+def _set_hidden(obj, hidden):
+    try:
+        obj.hide_set(hidden)
+    except RuntimeError:
+        pass  # oggetto fuori dal view layer: lo gestisce l'utente
+
+
 class SKETCHCAD_OT_edit_linked_sketch(bpy.types.Operator):
     bl_idname = "sketch_cad.edit_linked_sketch"
     bl_label = "Modifica sketch"
     bl_description = (
-        "Mostra e attiva lo sketch sorgente di questa mesh (la mesh resta "
-        "visibile e segue le modifiche in tempo reale)"
+        "Mostra e attiva lo sketch sorgente nascondendo la mesh collegata "
+        "(si torna con \"Torna alla mesh\")"
     )
     bl_options = {'REGISTER', 'UNDO'}
 
@@ -259,6 +271,8 @@ class SKETCHCAD_OT_edit_linked_sketch(bpy.types.Operator):
             other.select_set(False)
         source.select_set(True)
         context.view_layer.objects.active = source
+        for linked in _linked_meshes_of(context, source):
+            _set_hidden(linked, True)
         return {'FINISHED'}
 
 
@@ -275,15 +289,16 @@ class SKETCHCAD_OT_back_to_linked(bpy.types.Operator):
 
     def execute(self, context):
         sketch = context.active_object
-        linked = next((o for o in context.scene.objects
-                       if convert.linked_source(o) == sketch), None)
-        if linked is None:
+        linked_meshes = _linked_meshes_of(context, sketch)
+        if not linked_meshes:
             self.report({'WARNING'}, "Nessuna mesh collegata a questo sketch")
             return {'CANCELLED'}
+        for linked in linked_meshes:
+            _set_hidden(linked, False)
         for other in context.selected_objects:
             other.select_set(False)
-        linked.select_set(True)
-        context.view_layer.objects.active = linked
+        linked_meshes[0].select_set(True)
+        context.view_layer.objects.active = linked_meshes[0]
         sketch.hide_set(True)
         return {'FINISHED'}
 

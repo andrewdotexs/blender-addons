@@ -416,11 +416,14 @@ def test_sketch_cad_persistenza(module_name):
     assert sk_src.hide_get(), "lo sketch deve nascondersi alla creazione della collegata"
 
     # navigazione bidirezionale: Modifica sketch ⇄ Torna alla mesh
+    # (visibilità mutuamente esclusiva: o lo sketch o il pezzo)
     bpy.ops.sketch_cad.edit_linked_sketch()
     assert not sk_src.hide_get(), "Modifica sketch non ha mostrato lo sketch"
+    assert linked.hide_get(), "la mesh deve nascondersi mentre si edita lo sketch"
     assert bpy.context.view_layer.objects.active == sk_src
     bpy.ops.sketch_cad.back_to_linked()
     assert sk_src.hide_get(), "Torna alla mesh non ha nascosto lo sketch"
+    assert not linked.hide_get(), "Torna alla mesh non ha rimostrato la mesh"
     assert bpy.context.view_layer.objects.active == linked
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
