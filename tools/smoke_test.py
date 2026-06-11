@@ -400,6 +400,8 @@ def test_sketch_cad_persistenza(module_name):
     # Slice 13: mesh collegata (live via Object Info) + consolida
     bpy.ops.sketch_cad.new_sketch()
     sk_src = bpy.context.view_layer.objects.active
+    assert any(c.name == "Sketches" for c in sk_src.users_collection), \
+        "lo sketch deve nascere nella collection Sketches"
     model20 = pkg.props.load_model(sk_src)
     c_ctr = model20.add_point(0.0, 0.0)
     c_id = model20.add_circle(c_ctr, 1.5)
@@ -410,6 +412,8 @@ def test_sketch_cad_persistenza(module_name):
     linked = bpy.context.view_layer.objects.active
     assert linked != sk_src, "la mesh collegata deve essere un nuovo oggetto"
     assert pkg.convert.linked_source(linked) == sk_src, "sorgente non tracciata"
+    assert all(c.name != "Sketches" for c in linked.users_collection), \
+        "la mesh collegata non deve stare in Sketches"
     assert "Sketches" in bpy.data.collections, "collection Sketches mancante"
     assert sk_src.name in bpy.data.collections["Sketches"].objects
     assert sk_src.display_type == 'WIRE'
@@ -452,6 +456,8 @@ def test_sketch_cad_persistenza(module_name):
     assert len(sk_src.sketch_cad.points) == 0, "dati sketch non ripuliti"
     assert len(sk_src.modifiers) == 0
     assert len(sk_src.data.polygons) == 50, "mesh dello sketch non baked"
+    assert all(c.name != "Sketches" for c in sk_src.users_collection), \
+        "l'oggetto consolidato deve uscire dalla collection Sketches"
     print("OK: sketch_cad mesh collegata + consolida")
 
 

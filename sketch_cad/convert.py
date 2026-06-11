@@ -163,6 +163,23 @@ def get_or_create_linked_group():
     return group
 
 
+def sketches_collection(context):
+    """La collection "Sketches" (creata se manca): casa di tutti gli sketch."""
+    coll = bpy.data.collections.get("Sketches")
+    if coll is None:
+        coll = bpy.data.collections.new("Sketches")
+        context.scene.collection.children.link(coll)
+    return coll
+
+
+def normal_collection(context):
+    """Collection di destinazione per gli oggetti che NON sono sketch."""
+    coll = context.collection
+    if coll is None or coll.name == "Sketches" or coll.name.startswith("Sketches."):
+        return context.scene.collection
+    return coll
+
+
 def linked_source(obj):
     """Lo sketch sorgente se obj è una mesh collegata, altrimenti None."""
     if obj is None or obj.type != 'MESH':

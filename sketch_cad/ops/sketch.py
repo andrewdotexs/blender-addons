@@ -4,6 +4,8 @@ import bpy
 from bpy_extras import view3d_utils
 from mathutils import Matrix
 
+from .. import convert
+
 
 def sketch_matrix_for_face(center_world, normal_world) -> Matrix:
     """Matrice di uno sketch su una faccia: origine al centro, +Z = normale."""
@@ -13,10 +15,15 @@ def sketch_matrix_for_face(center_world, normal_world) -> Matrix:
 
 def create_sketch_object(context, matrix_world=None, target=None):
     """Crea l'oggetto sketch (mesh vuota: dallo Slice 2 ospita la
-    mesh-profilo e il modificatore GN) e lo rende attivo."""
+    mesh-profilo e il modificatore GN) nella collection Sketches e lo
+    rende attivo."""
     mesh = bpy.data.meshes.new("Sketch")
     obj = bpy.data.objects.new("Sketch", mesh)
-    context.collection.objects.link(obj)
+    convert.sketches_collection(context).objects.link(obj)
+    if obj.name not in context.view_layer.objects:
+        # la collection Sketches è esclusa dal view layer: garantisci
+        # comunque la visibilità del nuovo sketch
+        context.scene.collection.objects.link(obj)
     obj.sketch_cad.is_sketch = True
     if matrix_world is not None:
         obj.matrix_world = matrix_world

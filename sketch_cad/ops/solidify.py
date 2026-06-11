@@ -101,16 +101,8 @@ class SKETCHCAD_OT_boolean_join(_BooleanBase):
     depth_sign = 1.0
 
 
-def _sketches_collection(context):
-    coll = bpy.data.collections.get("Sketches")
-    if coll is None:
-        coll = bpy.data.collections.new("Sketches")
-        context.scene.collection.children.link(coll)
-    return coll
-
-
 def _move_to_sketches(context, obj):
-    coll = _sketches_collection(context)
+    coll = convert.sketches_collection(context)
     for other in list(obj.users_collection):
         other.objects.unlink(obj)
     coll.objects.link(obj)
@@ -139,7 +131,7 @@ class SKETCHCAD_OT_create_linked_mesh(bpy.types.Operator):
 
         mesh = bpy.data.meshes.new(f"{sketch.name} Mesh")
         obj = bpy.data.objects.new(f"{sketch.name} Mesh", mesh)
-        context.collection.objects.link(obj)
+        convert.normal_collection(context).objects.link(obj)
         mod = obj.modifiers.new("SketchCAD Linked", 'NODES')
         mod.node_group = convert.get_or_create_linked_group()
         identifier = convert.socket_identifier(mod.node_group, "Sketch")
@@ -217,6 +209,11 @@ class SKETCHCAD_OT_consolidate(bpy.types.Operator):
             data.constraints.clear()
             obj.display_type = 'TEXTURED'
             obj.hide_render = False
+            # non più sketch: esce dalla collection Sketches
+            target_coll = convert.normal_collection(context)
+            for coll in list(obj.users_collection):
+                coll.objects.unlink(obj)
+            target_coll.objects.link(obj)
             try:
                 obj.hide_set(False)  # il risultato del consolida è visibile
             except RuntimeError:
