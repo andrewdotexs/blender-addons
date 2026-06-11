@@ -100,83 +100,6 @@ class SKETCHCAD_OT_extrude(bpy.types.Operator):
         return {'FINISHED'}
 
 
-class _BooleanBase(bpy.types.Operator):
-    """Aggancia la mesh estrusa dello sketch alla mesh bersaglio.
-
-    Il bersaglio riceve un modificatore Boolean che punta alla mesh
-    estrusa: tutta la catena resta parametrica (quote → estrusione →
-    booleana).
-    """
-
-    operation: str    # 'DIFFERENCE' | 'UNION'
-    depth_sign: float  # -1 = dentro la mesh (cut), +1 = fuori (join)
-
-    @classmethod
-    def poll(cls, context):
-        obj = context.active_object
-        return obj is not None and obj.sketch_cad.is_sketch
-
-    def execute(self, context):
-        sketch = context.active_object
-        target = sketch.sketch_cad.target_object
-        if target is None or target.type != 'MESH':
-            self.report({'ERROR'},
-                        "Sketch non agganciato a una mesh: crealo con Sketch su faccia")
-            return {'CANCELLED'}
-        if convert.rebuild_profile_mesh(sketch) == 0:
-            self.report({'WARNING'}, "Nessun profilo chiuso nello sketch")
-            return {'CANCELLED'}
-
-        solid = ensure_solid(context, sketch)
-        mod = convert.solid_modifier(solid)
-        if mod is not None:
-            identifier = convert.socket_identifier(mod.node_group, "Depth")
-            if identifier is not None:
-                current = mod.get(identifier, 0.2) or 0.2
-                mod[identifier] = self.depth_sign * abs(current)
-                solid.update_tag()
-
-        name = f"SketchCAD Boolean {sketch.name}"
-        bool_mod = target.modifiers.get(name)
-        if bool_mod is None or bool_mod.type != 'BOOLEAN':
-            bool_mod = target.modifiers.new(name, 'BOOLEAN')
-        bool_mod.operation = self.operation
-        bool_mod.object = solid
-
-        # l'operando resta visibile come ingombro wireframe
-        solid.display_type = 'WIRE'
-        solid.hide_render = True
-        _move_to_sketches(context, sketch)
-        sketch.hide_set(True)
-        _activate(context, target)
-        self.report({'INFO'}, f"{self.bl_label} su {target.name}")
-        return {'FINISHED'}
-
-
-class SKETCHCAD_OT_boolean_cut(_BooleanBase):
-    bl_idname = "sketch_cad.boolean_cut"
-    bl_label = "Taglia dal bersaglio"
-    bl_description = (
-        "Sottrae la mesh estrusa dalla mesh su cui è stato creato lo "
-        "sketch (l'estrusione va verso l'interno: profondità negativa)"
-    )
-    bl_options = {'REGISTER', 'UNDO'}
-    operation = 'DIFFERENCE'
-    depth_sign = -1.0
-
-
-class SKETCHCAD_OT_boolean_join(_BooleanBase):
-    bl_idname = "sketch_cad.boolean_join"
-    bl_label = "Unisci al bersaglio"
-    bl_description = (
-        "Unisce la mesh estrusa alla mesh su cui è stato creato lo "
-        "sketch (l'estrusione va verso l'esterno)"
-    )
-    bl_options = {'REGISTER', 'UNDO'}
-    operation = 'UNION'
-    depth_sign = 1.0
-
-
 class SKETCHCAD_OT_consolidate(bpy.types.Operator):
     bl_idname = "sketch_cad.consolidate"
     bl_label = "Consolida in mesh"
@@ -289,8 +212,6 @@ class SKETCHCAD_OT_back_to_linked(bpy.types.Operator):
 
 _classes = (
     SKETCHCAD_OT_extrude,
-    SKETCHCAD_OT_boolean_cut,
-    SKETCHCAD_OT_boolean_join,
     SKETCHCAD_OT_consolidate,
     SKETCHCAD_OT_edit_linked_sketch,
     SKETCHCAD_OT_back_to_linked,

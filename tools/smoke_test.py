@@ -281,29 +281,24 @@ def test_sketch_cad_persistenza(module_name):
     model17.add_circle(hole_ctr, 0.5)
     pkg.props.save_model(model17, sk)
 
-    bpy.ops.sketch_cad.boolean_cut()
-    sk_solid = next((o for o in bpy.context.scene.objects
-                     if pkg.convert.linked_source(o) == sk), None)
-    assert sk_solid is not None, "operando boolean (mesh estrusa) mancante"
-    bool_mod = next((m for m in cube.modifiers if m.type == 'BOOLEAN'), None)
-    assert bool_mod is not None, "modificatore boolean mancante sul bersaglio"
-    assert bool_mod.operation == 'DIFFERENCE' and bool_mod.object == sk_solid
+    # estrusione verso l'interno + modificatore Boolean NATIVO sul bersaglio:
+    # è il workflow utente dal modello "sketch sempre 2D"
+    bpy.ops.sketch_cad.extrude()
+    sk_solid = bpy.context.view_layer.objects.active
+    assert pkg.convert.linked_source(sk_solid) == sk, "mesh estrusa non collegata"
     assert len(sk.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
     ext_mod = pkg.convert.solid_modifier(sk_solid)
     ident = pkg.convert.socket_identifier(ext_mod.node_group, "Depth")
-    assert ext_mod[ident] < 0, "il cut deve estrudere verso l'interno (depth negativo)"
-    assert sk_solid.display_type == 'WIRE', "l'operando deve passare a wireframe"
-    assert bpy.context.view_layer.objects.active == cube, \
-        "dopo la booleana il bersaglio deve essere attivo"
+    ext_mod[ident] = -0.2  # dentro il cubo
+    sk_solid.update_tag()
+
+    bool_mod = cube.modifiers.new("Boolean", 'BOOLEAN')
+    bool_mod.operation = 'DIFFERENCE'
+    bool_mod.object = sk_solid
     depsgraph = bpy.context.evaluated_depsgraph_get()
     n_faces = len(cube.evaluated_get(depsgraph).data.polygons)
     assert n_faces > 6, f"il taglio non ha inciso il cubo: {n_faces} facce"
-
-    bpy.context.view_layer.objects.active = sk
-    bpy.ops.sketch_cad.boolean_join()
-    assert bool_mod.operation == 'UNION', "join non applicato"
-    assert ext_mod[ident] > 0, "il join deve estrudere verso l'esterno"
-    print("OK: sketch_cad sketch su faccia + boolean parametrici")
+    print("OK: sketch_cad sketch su faccia + boolean nativo sulla mesh estrusa")
 
     # Slice 10: snap topologici — scenario bug002 del TODO: il punto medio
     # vincolato resta agganciato quando il solver muove la linea

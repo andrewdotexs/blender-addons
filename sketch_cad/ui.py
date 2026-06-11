@@ -112,10 +112,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         solid.operator("sketch_cad.extrude", icon='MOD_SOLIDIFY')
         target = data.target_object
         if target is not None:
+            # provenienza dello "Sketch su faccia": per le booleane si usa
+            # il modificatore Boolean di Blender sulla mesh estrusa
             solid.label(text=f"Su: {target.name}", icon='OBJECT_DATA')
-            row = solid.row(align=True)
-            row.operator("sketch_cad.boolean_cut", text="Taglia", icon='MOD_BOOLEAN')
-            row.operator("sketch_cad.boolean_join", text="Unisci", icon='MOD_BOOLEAN')
 
         linked_meshes = convert.linked_meshes_of(context, obj)
         if linked_meshes:

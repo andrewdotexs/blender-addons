@@ -53,7 +53,7 @@ class SKETCHCAD_OT_new_sketch_on_face(bpy.types.Operator):
     bl_label = "Sketch su faccia"
     bl_description = (
         "Crea uno sketch sul piano di una faccia esistente (click su una "
-        "mesh): lo sketch resta agganciato a quella mesh per Taglia/Unisci"
+        "mesh): lo sketch ricorda la mesh di provenienza"
     )
     bl_options = {'REGISTER', 'UNDO'}
 
