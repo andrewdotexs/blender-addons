@@ -153,3 +153,47 @@ def test_angle_45_gradi():
     cos_ang = ((v1[0] * v2[0] + v1[1] * v2[1])
                / (math.hypot(*v1) * math.hypot(*v2)))
     assert abs(math.degrees(math.acos(cos_ang)) - 45.0) < 1e-4
+
+
+def test_radius_su_cerchio_aggiorna_il_raggio():
+    m = SketchModel()
+    ctr = m.add_point(1.0, 1.0)
+    circle = m.add_circle(ctr, 2.0)
+    m.add_constraint(C.RADIUS, circle, value=3.5)
+    result = solver.solve(m)
+    assert result.ok
+    assert abs(m.circles[circle].radius - 3.5) < 1e-6
+    # il centro non si muove
+    assert abs(m.points[ctr].u - 1.0) < 1e-9
+
+
+def test_radius_su_arco_muove_i_punti():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    s = m.add_point(2.0, 0.0)
+    e = m.add_point(0.0, 2.0)
+    arc = m.add_arc(ctr, s, e)
+    m.add_constraint(C.RADIUS, arc, value=1.0)
+    result = solver.solve(m)
+    assert result.ok
+    rs = math.hypot(m.points[s].u - m.points[ctr].u,
+                    m.points[s].v - m.points[ctr].v)
+    re = math.hypot(m.points[e].u - m.points[ctr].u,
+                    m.points[e].v - m.points[ctr].v)
+    assert abs(rs - 1.0) < 1e-6 and abs(re - 1.0) < 1e-6
+
+
+def test_drag_endpoint_arco_mantiene_coerenza():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    s = m.add_point(2.0, 0.0)
+    e = m.add_point(0.0, 2.0)
+    m.add_arc(ctr, s, e)
+    result = solver.solve(m, dragged={s: (3.0, 0.0)})
+    assert result.ok
+    assert abs(m.points[s].u - 3.0) < 1e-6  # il dragged resta al target
+    rs = math.hypot(m.points[s].u - m.points[ctr].u,
+                    m.points[s].v - m.points[ctr].v)
+    re = math.hypot(m.points[e].u - m.points[ctr].u,
+                    m.points[e].v - m.points[ctr].v)
+    assert abs(rs - re) < 1e-6  # equazione arco rispettata

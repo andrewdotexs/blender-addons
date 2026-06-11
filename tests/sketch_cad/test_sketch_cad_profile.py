@@ -1,5 +1,7 @@
+import math
+
 from core.model import SketchModel
-from core.profile import find_closed_loops, signed_area
+from core.profile import find_closed_loops, signed_area, tessellate_loop
 
 
 def _square(m: SketchModel, ccw: bool = True) -> list[int]:
@@ -29,7 +31,8 @@ def test_triangolo_chiuso_trovato():
     m.add_line(c, a)
     loops = find_closed_loops(m)
     assert len(loops) == 1
-    assert set(loops[0]) == {a, b, c}
+    assert set(loops[0].points) == {a, b, c}
+    assert all(kind == 'LINE' for kind, _ in loops[0].edges)
 
 
 def test_polilinea_aperta_nessun_loop():
@@ -51,7 +54,7 @@ def test_quadrato_con_coda_appesa_trova_solo_il_quadrato():
     m.add_line(tail, tail2)
     loops = find_closed_loops(m)
     assert len(loops) == 1
-    assert set(loops[0]) == set(ids)
+    assert set(loops[0].points) == set(ids)
 
 
 def test_due_loop_disgiunti():
@@ -65,7 +68,8 @@ def test_due_loop_disgiunti():
     m.add_line(c, a)
     loops = find_closed_loops(m)
     assert len(loops) == 2
-    assert {frozenset(lp) for lp in loops} == {frozenset(sq), frozenset({a, b, c})}
+    assert ({frozenset(lp.points) for lp in loops}
+            == {frozenset(sq), frozenset({a, b, c})})
 
 
 def test_incrocio_grado_quattro_non_gestito():
@@ -85,11 +89,57 @@ def test_incrocio_grado_quattro_non_gestito():
     assert find_closed_loops(m) == []
 
 
-def test_loop_normalizzato_ccw_e_parte_dal_minimo():
+def test_loop_parte_dal_minimo_e_tessellazione_ccw():
     m = SketchModel()
     ids = _square(m, ccw=False)  # disegnato in senso orario
     loops = find_closed_loops(m)
     assert len(loops) == 1
     loop = loops[0]
-    assert loop[0] == min(ids)
-    assert signed_area(m, loop) > 0  # normalizzato antiorario
+    assert loop.points[0] == min(ids)
+    # la normalizzazione antioraria avviene sulla geometria tessellata
+    from core.geom import polygon_area
+    assert polygon_area(tessellate_loop(m, loop)) > 0
+
+
+def test_mezzaluna_linea_piu_arco():
+    # linea A-B + arco sopra (centro O): loop valido di due soli punti
+    m = SketchModel()
+    center = m.add_point(0.0, 0.0)
+    a = m.add_point(-1.0, 0.0)
+    b = m.add_point(1.0, 0.0)
+    m.add_line(a, b)
+    m.add_arc(center, b, a)  # CCW da B a A = semicerchio superiore
+    loops = find_closed_loops(m)
+    assert len(loops) == 1
+    loop = loops[0]
+    assert set(loop.points) == {a, b}
+    assert {kind for kind, _ in loop.edges} == {'LINE', 'ARC'}
+
+    coords = tessellate_loop(m, loop)
+    assert len(coords) > 4  # l'arco aggiunge punti intermedi
+    from core.geom import polygon_area
+    area = polygon_area(coords)
+    assert area > 0  # antiorario
+    # area mezzaluna ~ π/2
+    assert abs(area - math.pi / 2) < 0.02
+
+
+def test_quadrato_con_lato_ad_arco_tessellato():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(2.0, 0.0)
+    c = m.add_point(2.0, 2.0)
+    d = m.add_point(0.0, 2.0)
+    center = m.add_point(1.0, 2.0)  # centro del lato superiore ad arco
+    m.add_line(a, b)
+    m.add_line(b, c)
+    m.add_arc(center, c, d)  # arco CCW da C a D (semicerchio sopra)
+    m.add_line(d, a)
+    loops = find_closed_loops(m)
+    assert len(loops) == 1
+    assert set(loops[0].points) == {a, b, c, d}
+    coords = tessellate_loop(m, loops[0])
+    assert len(coords) > 4
+    from core.geom import polygon_area
+    # quadrato 2x2 + semicerchio raggio 1 sopra
+    assert abs(polygon_area(coords) - (4.0 + math.pi / 2)) < 0.02

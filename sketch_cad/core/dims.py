@@ -9,7 +9,8 @@ strato Blender.
 import math
 from dataclasses import dataclass
 
-from .constraints import ANGLE, DISTANCE
+from . import geom
+from .constraints import ANGLE, DISTANCE, RADIUS
 
 Vec2 = tuple[float, float]
 
@@ -117,6 +118,17 @@ def layout_angular(a1: Vec2, b1: Vec2, a2: Vec2, b2: Vec2,
     return DimLayout(segments, text_pos, None, f"{value_deg:.1f}°")
 
 
+def layout_radial(center: Vec2, radius: float, value: float,
+                  direction_rad: float = math.radians(45)) -> DimLayout | None:
+    """Quota raggio: segmento dal centro oltre il bordo + testo "R…"."""
+    if radius < 1e-9:
+        return None
+    dx, dy = math.cos(direction_rad), math.sin(direction_rad)
+    end = (center[0] + dx * radius * 1.35, center[1] + dy * radius * 1.35)
+    text_pos = (center[0] + dx * radius * 1.6, center[1] + dy * radius * 1.6)
+    return DimLayout([(center, end)], text_pos, None, f"R{value:.2f}")
+
+
 def iter_layouts(model) -> list[tuple[int, DimLayout]]:
     """Layout delle quote per tutti i vincoli DISTANCE e ANGLE del modello."""
     result = []
@@ -141,6 +153,25 @@ def iter_layouts(model) -> list[tuple[int, DimLayout]]:
                 # linee parallele: niente arco, solo testo accanto alla prima linea
                 mid = ((p1a.u + p1b.u) / 2, (p1a.v + p1b.v) / 2)
                 layout = DimLayout([], mid, None, f"{c.value:.1f}°")
+        elif c.type == RADIUS:
+            circle = model.circles.get(c.a)
+            if circle is not None:
+                ctr = model.points[circle.center]
+                layout = layout_radial((ctr.u, ctr.v), circle.radius, c.value)
+            else:
+                arc = model.arcs.get(c.a)
+                if arc is None:
+                    continue
+                ctr = model.points[arc.center]
+                start = model.points[arc.start]
+                end = model.points[arc.end]
+                radius = math.hypot(start.u - ctr.u, start.v - ctr.v)
+                # direzione: bisettrice dell'arco
+                t1 = math.atan2(start.v - ctr.v, start.u - ctr.u)
+                sweep = geom.arc_sweep((ctr.u, ctr.v), (start.u, start.v),
+                                       (end.u, end.v))
+                layout = layout_radial((ctr.u, ctr.v), radius, c.value,
+                                       t1 + sweep / 2)
         if layout is not None:
             result.append((c.id, layout))
     return result

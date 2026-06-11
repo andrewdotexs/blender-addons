@@ -17,7 +17,7 @@ from mathutils import Vector
 
 from . import props
 from .core import constraints as C
-from .core import dims
+from .core import dims, geom
 
 COL_LINE_ACTIVE = (0.92, 0.92, 0.92, 1.0)
 COL_LINE_OTHER = (0.55, 0.55, 0.55, 0.5)
@@ -74,10 +74,22 @@ def _draw_sketches():
         data = obj.sketch_cad
         mw = obj.matrix_world
         is_active = obj == active
-        world_points = {p.id: mw @ Vector((p.co[0], p.co[1], 0.0)) for p in data.points}
+        local_points = {p.id: (p.co[0], p.co[1]) for p in data.points}
+        world_points = {pid: mw @ Vector((u, v, 0.0))
+                        for pid, (u, v) in local_points.items()}
 
         line_coords = []
         line_coords_selected = []
+
+        def add_polyline(pts2d, selected, closed=False):
+            target = line_coords_selected if (is_active and selected) else line_coords
+            n = len(pts2d)
+            last = n if closed else n - 1
+            for i in range(last):
+                pa, pb = pts2d[i], pts2d[(i + 1) % n]
+                target.append(mw @ Vector((pa[0], pa[1], 0.0)))
+                target.append(mw @ Vector((pb[0], pb[1], 0.0)))
+
         for line in data.lines:
             a = world_points.get(line.a)
             b = world_points.get(line.b)
@@ -85,6 +97,21 @@ def _draw_sketches():
                 continue
             target = line_coords_selected if (is_active and line.selected) else line_coords
             target += [a, b]
+
+        for circle in data.circles:
+            center = local_points.get(circle.center)
+            if center is None or circle.radius < 1e-9:
+                continue
+            add_polyline(geom.circle_points(center, circle.radius, 48),
+                         circle.selected, closed=True)
+
+        for arc in data.arcs:
+            center = local_points.get(arc.center)
+            start = local_points.get(arc.start)
+            end = local_points.get(arc.end)
+            if center is None or start is None or end is None:
+                continue
+            add_polyline(geom.arc_points(center, start, end), arc.selected)
 
         if line_coords:
             draw_lines(line_coords, COL_LINE_ACTIVE if is_active else COL_LINE_OTHER, 2.0)

@@ -7,8 +7,8 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 
 from dataclasses import dataclass
 
-from .constraints import (COINCIDENT, LINE_LINE_TYPES, POINT_POINT_TYPES,
-                          TYPES, Constraint)
+from .constraints import (CIRCULAR_TYPES, COINCIDENT, LINE_LINE_TYPES,
+                          POINT_POINT_TYPES, TYPES, Constraint)
 
 
 @dataclass
@@ -25,14 +25,31 @@ class Line:
     b: int  # id del punto finale
 
 
+@dataclass
+class Circle:
+    id: int
+    center: int     # id del punto centro
+    radius: float
+
+
+@dataclass
+class Arc:
+    id: int
+    center: int  # id punto centro
+    start: int   # id punto iniziale
+    end: int     # id punto finale (percorso CCW da start a end)
+
+
 class SketchModel:
     """Contenitore runtime delle entità di uno sketch."""
 
     def __init__(self):
         self.points: dict[int, Point] = {}
         self.lines: dict[int, Line] = {}
+        self.circles: dict[int, Circle] = {}
+        self.arcs: dict[int, Arc] = {}
         self.constraints: dict[int, Constraint] = {}
-        self.selection: set[int] = set()  # id di punti e linee selezionati
+        self.selection: set[int] = set()  # id delle entità selezionate
         self.next_id: int = 1
 
     def _new_id(self) -> int:
@@ -71,6 +88,27 @@ class SketchModel:
         self.lines[lid] = Line(lid, a, b)
         return lid
 
+    def add_circle(self, center: int, radius: float) -> int:
+        """Aggiunge un cerchio con centro in un punto esistente."""
+        if center not in self.points:
+            raise KeyError(f"Punto inesistente: {center}")
+        if radius <= 1e-9:
+            raise ValueError("Il raggio deve essere positivo")
+        cid = self._new_id()
+        self.circles[cid] = Circle(cid, center, radius)
+        return cid
+
+    def add_arc(self, center: int, start: int, end: int) -> int:
+        """Aggiunge un arco CCW da start a end attorno a center."""
+        for pid in (center, start, end):
+            if pid not in self.points:
+                raise KeyError(f"Punto inesistente: {pid}")
+        if len({center, start, end}) != 3:
+            raise ValueError("L'arco richiede tre punti distinti")
+        aid = self._new_id()
+        self.arcs[aid] = Arc(aid, center, start, end)
+        return aid
+
     def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
         """Aggiunge un vincolo e ne ritorna l'id.
 
@@ -92,6 +130,9 @@ class SketchModel:
                 raise KeyError(f"Linea inesistente: {a if a not in self.lines else b}")
             if a == b:
                 raise ValueError(f"{ctype} richiede due linee distinte")
+        elif ctype in CIRCULAR_TYPES:
+            if a not in self.circles and a not in self.arcs:
+                raise KeyError(f"Cerchio o arco inesistente: {a}")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -106,30 +147,48 @@ class SketchModel:
         self.constraints.pop(cid, None)
 
     def delete_entities(self, ids: set[int]) -> tuple[int, int, int]:
-        """Rimuove punti e/o linee con effetti a cascata; id ignoti ignorati.
+        """Rimuove entità (punti, linee, cerchi, archi) a cascata; id ignoti ignorati.
 
-        Cascata: un punto cancellato trascina le linee che lo usano; gli
-        endpoint delle linee cancellate spariscono se nessun'altra linea
+        Cascata: un punto cancellato trascina le geometrie che lo usano
+        (linee, cerchi per centro, archi per centro/start/end); i punti
+        delle geometrie cancellate spariscono se nessun'altra geometria
         li usa; i vincoli che riferiscono entità rimosse vengono rimossi.
-        Ritorna (punti, linee, vincoli) rimossi.
+        Ritorna (punti, geometrie, vincoli) rimossi.
         """
         doomed_points = {i for i in ids if i in self.points}
         doomed_lines = {i for i in ids if i in self.lines}
+        doomed_circles = {i for i in ids if i in self.circles}
+        doomed_arcs = {i for i in ids if i in self.arcs}
         doomed_lines |= {
             line.id for line in self.lines.values()
             if line.a in doomed_points or line.b in doomed_points
+        }
+        doomed_circles |= {
+            c.id for c in self.circles.values() if c.center in doomed_points
+        }
+        doomed_arcs |= {
+            a.id for a in self.arcs.values()
+            if a.center in doomed_points or a.start in doomed_points
+            or a.end in doomed_points
         }
 
         orphan_candidates: set[int] = set()
         for lid in doomed_lines:
             line = self.lines.pop(lid)
-            orphan_candidates.add(line.a)
-            orphan_candidates.add(line.b)
+            orphan_candidates.update((line.a, line.b))
+        for cid in doomed_circles:
+            orphan_candidates.add(self.circles.pop(cid).center)
+        for aid in doomed_arcs:
+            arc = self.arcs.pop(aid)
+            orphan_candidates.update((arc.center, arc.start, arc.end))
 
         still_used = set()
         for line in self.lines.values():
-            still_used.add(line.a)
-            still_used.add(line.b)
+            still_used.update((line.a, line.b))
+        for circle in self.circles.values():
+            still_used.add(circle.center)
+        for arc in self.arcs.values():
+            still_used.update((arc.center, arc.start, arc.end))
         doomed_points |= orphan_candidates - still_used
 
         for pid in doomed_points:
@@ -143,13 +202,17 @@ class SketchModel:
             elif c.type in LINE_LINE_TYPES:
                 if c.a not in self.lines or c.b not in self.lines:
                     doomed_constraints.add(c.id)
+            elif c.type in CIRCULAR_TYPES:
+                if c.a not in self.circles and c.a not in self.arcs:
+                    doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)
         for cid in doomed_constraints:
             del self.constraints[cid]
 
-        self.selection -= doomed_points | doomed_lines | doomed_constraints
-        return len(doomed_points), len(doomed_lines), len(doomed_constraints)
+        doomed_geometry = doomed_lines | doomed_circles | doomed_arcs
+        self.selection -= doomed_points | doomed_geometry | doomed_constraints
+        return len(doomed_points), len(doomed_geometry), len(doomed_constraints)
 
     def closest_point(self, u: float, v: float, max_dist: float) -> int | None:
         """Id del punto più vicino a (u, v) entro max_dist, o None."""

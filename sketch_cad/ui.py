@@ -25,12 +25,22 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         data = obj.sketch_cad
         box = layout.box()
         box.label(text=obj.name, icon='GREASEPENCIL')
-        box.label(text=f"{len(data.points)} punti, {len(data.lines)} linee")
+        stats = [f"{len(data.points)} punti", f"{len(data.lines)} linee"]
+        if len(data.circles):
+            stats.append(f"{len(data.circles)} cerchi")
+        if len(data.arcs):
+            stats.append(f"{len(data.arcs)} archi")
+        box.label(text=" · ".join(stats))
         box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
+        row = box.row(align=True)
+        row.operator("sketch_cad.draw_circle", text="Cerchio", icon='MESH_CIRCLE')
+        row.operator("sketch_cad.draw_arc", text="Arco", icon='CURVE_NCIRCLE')
         box.operator("sketch_cad.move_point", icon='EMPTY_ARROWS')
 
         n_selected = (sum(1 for p in data.points if p.selected)
-                      + sum(1 for l in data.lines if l.selected))
+                      + sum(1 for l in data.lines if l.selected)
+                      + sum(1 for c in data.circles if c.selected)
+                      + sum(1 for a in data.arcs if a.selected))
         row = box.row(align=True)
         row.operator("sketch_cad.select", icon='RESTRICT_SELECT_OFF')
         sub = row.row(align=True)
@@ -54,11 +64,12 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row = cons.row(align=True)
             row.operator("sketch_cad.constrain_equal", text="Uguali")
             row.operator("sketch_cad.constrain_angle", text="Angolo")
+            row.operator("sketch_cad.constrain_radius", text="Raggio")
             cons.operator("sketch_cad.edit_dimension", icon='DRIVER_DISTANCE')
         for c in data.constraints:
             row = cons.row(align=True)
             row.label(text=C.LABELS.get(c.type, c.type))
-            if c.type == C.DISTANCE:
+            if c.type in (C.DISTANCE, C.RADIUS):
                 row.prop(c, "value", text="")
             elif c.type == C.ANGLE:
                 row.prop(c, "value_angle", text="")

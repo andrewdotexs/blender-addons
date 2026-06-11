@@ -4,7 +4,7 @@ from bpy_extras import view3d_utils
 from mathutils import Vector
 from mathutils.geometry import intersect_line_plane
 
-from .core import dims
+from .core import dims, geom
 
 
 def mouse_to_plane(context, event, obj):
@@ -68,6 +68,50 @@ def line_under_mouse(context, event, obj, model, max_px=10.0):
         if d < best_d:
             best = line.id
             best_d = d
+    return best
+
+
+def circular_under_mouse(context, event, obj, model, max_px=10.0):
+    """Id del cerchio o arco entro max_px pixel dal mouse, o None."""
+    region = context.region
+    rv3d = context.region_data
+    mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+    mw = obj.matrix_world
+
+    def polyline_distance(pts2d, closed):
+        screen_pts = []
+        for u, v in pts2d:
+            s = view3d_utils.location_3d_to_region_2d(
+                region, rv3d, mw @ Vector((u, v, 0.0)))
+            if s is None:
+                return None
+            screen_pts.append(s)
+        if closed:
+            screen_pts.append(screen_pts[0])
+        return min(_dist_point_segment(mouse, a, b)
+                   for a, b in zip(screen_pts, screen_pts[1:]))
+
+    best = None
+    best_d = max_px
+    for circle in model.circles.values():
+        center = model.points.get(circle.center)
+        if center is None or circle.radius < 1e-9:
+            continue
+        d = polyline_distance(
+            geom.circle_points((center.u, center.v), circle.radius, 32), True)
+        if d is not None and d < best_d:
+            best, best_d = circle.id, d
+    for arc in model.arcs.values():
+        center = model.points.get(arc.center)
+        start = model.points.get(arc.start)
+        end = model.points.get(arc.end)
+        if center is None or start is None or end is None:
+            continue
+        d = polyline_distance(
+            geom.arc_points((center.u, center.v), (start.u, start.v),
+                            (end.u, end.v)), False)
+        if d is not None and d < best_d:
+            best, best_d = arc.id, d
     return best
 
 

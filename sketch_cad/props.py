@@ -9,8 +9,8 @@ import math
 
 import bpy
 
-from .core.constraints import ANGLE, DISTANCE, Constraint
-from .core.model import Line, Point, SketchModel
+from .core.constraints import ANGLE, DISTANCE, RADIUS, Constraint
+from .core.model import Arc, Circle, Line, Point, SketchModel
 
 # True mentre save_model riscrive le collection: gli update callback delle
 # property non devono reagire alle nostre stesse scritture.
@@ -46,6 +46,21 @@ class SketchLineProp(bpy.types.PropertyGroup):
     selected: bpy.props.BoolProperty(default=False)
 
 
+class SketchCircleProp(bpy.types.PropertyGroup):
+    id: bpy.props.IntProperty()
+    center: bpy.props.IntProperty()
+    radius: bpy.props.FloatProperty()
+    selected: bpy.props.BoolProperty(default=False)
+
+
+class SketchArcProp(bpy.types.PropertyGroup):
+    id: bpy.props.IntProperty()
+    center: bpy.props.IntProperty()
+    start: bpy.props.IntProperty()
+    end: bpy.props.IntProperty()
+    selected: bpy.props.BoolProperty(default=False)
+
+
 class SketchConstraintProp(bpy.types.PropertyGroup):
     id: bpy.props.IntProperty()
     type: bpy.props.StringProperty()
@@ -66,6 +81,8 @@ class SketchCadObjectData(bpy.types.PropertyGroup):
     next_id: bpy.props.IntProperty(default=1)
     points: bpy.props.CollectionProperty(type=SketchPointProp)
     lines: bpy.props.CollectionProperty(type=SketchLineProp)
+    circles: bpy.props.CollectionProperty(type=SketchCircleProp)
+    arcs: bpy.props.CollectionProperty(type=SketchArcProp)
     constraints: bpy.props.CollectionProperty(type=SketchConstraintProp)
 
 
@@ -80,6 +97,14 @@ def load_model(obj) -> SketchModel:
         model.lines[line.id] = Line(line.id, line.a, line.b)
         if line.selected:
             model.selection.add(line.id)
+    for circle in data.circles:
+        model.circles[circle.id] = Circle(circle.id, circle.center, circle.radius)
+        if circle.selected:
+            model.selection.add(circle.id)
+    for arc in data.arcs:
+        model.arcs[arc.id] = Arc(arc.id, arc.center, arc.start, arc.end)
+        if arc.selected:
+            model.selection.add(arc.id)
     for c in data.constraints:
         value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
         model.constraints[c.id] = Constraint(
@@ -95,6 +120,8 @@ def save_model(model: SketchModel, obj) -> None:
         data = obj.sketch_cad
         data.points.clear()
         data.lines.clear()
+        data.circles.clear()
+        data.arcs.clear()
         data.constraints.clear()
         for p in model.points.values():
             item = data.points.add()
@@ -107,13 +134,26 @@ def save_model(model: SketchModel, obj) -> None:
             item.a = line.a
             item.b = line.b
             item.selected = line.id in model.selection
+        for circle in model.circles.values():
+            item = data.circles.add()
+            item.id = circle.id
+            item.center = circle.center
+            item.radius = circle.radius
+            item.selected = circle.id in model.selection
+        for arc in model.arcs.values():
+            item = data.arcs.add()
+            item.id = arc.id
+            item.center = arc.center
+            item.start = arc.start
+            item.end = arc.end
+            item.selected = arc.id in model.selection
         for c in model.constraints.values():
             item = data.constraints.add()
             item.id = c.id
             item.type = c.type
             item.a = c.a
             item.b = c.b
-            if c.type == DISTANCE:
+            if c.type in (DISTANCE, RADIUS):
                 item.value = c.value
             elif c.type == ANGLE:
                 item.value_angle = math.radians(c.value)
@@ -126,6 +166,8 @@ def save_model(model: SketchModel, obj) -> None:
 _classes = (
     SketchPointProp,
     SketchLineProp,
+    SketchCircleProp,
+    SketchArcProp,
     SketchConstraintProp,
     SketchCadObjectData,
 )

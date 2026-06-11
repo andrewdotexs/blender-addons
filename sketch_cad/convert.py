@@ -10,28 +10,43 @@ import bmesh
 import bpy
 
 from . import props
-from .core import profile, solver
+from .core import geom, profile, solver
 
 MODIFIER_NAME = "SketchCAD Extrude"
 NODE_GROUP_NAME = "SketchCAD Extrude"
 
 
 def rebuild_profile_mesh(obj) -> int:
-    """Rigenera la mesh-profilo dai loop chiusi; ritorna quanti sono."""
+    """Rigenera la mesh-profilo dai profili chiusi; ritorna quanti sono.
+
+    Profili: i loop linee+archi (tessellati) e i cerchi (dischi).
+    """
     model = props.load_model(obj)
-    loops = profile.find_closed_loops(model)
+
+    boundaries: list[list[tuple[float, float]]] = []
+    for loop in profile.find_closed_loops(model):
+        coords = profile.tessellate_loop(model, loop)
+        if len(coords) >= 3:
+            boundaries.append(coords)
+    for circle in model.circles.values():
+        if circle.radius < 1e-9:
+            continue
+        center = model.points[circle.center]
+        boundaries.append(geom.circle_points((center.u, center.v), circle.radius))
 
     bm = bmesh.new()
-    for loop in loops:
-        verts = [
-            bm.verts.new((model.points[pid].u, model.points[pid].v, 0.0))
-            for pid in loop
-        ]
-        bm.faces.new(verts)
+    faces = 0
+    for coords in boundaries:
+        verts = [bm.verts.new((u, v, 0.0)) for u, v in coords]
+        try:
+            bm.faces.new(verts)
+            faces += 1
+        except ValueError:
+            continue  # faccia degenere o duplicata: profilo ignorato
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
-    return len(loops)
+    return faces
 
 
 def resolve_and_update(obj, dragged=None) -> solver.SolveResult:

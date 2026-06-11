@@ -68,6 +68,35 @@ def test_iter_layouts_solo_quote():
     assert layouts[an_id].text == "90.0°"
 
 
+def test_layout_radial_e_iter_su_cerchio():
+    m = SketchModel()
+    ctr = m.add_point(1.0, 1.0)
+    circle = m.add_circle(ctr, 2.0)
+    cid = m.add_constraint(C.RADIUS, circle, value=2.0)
+    layouts = dict(iter_layouts(m))
+    lay = layouts[cid]
+    assert lay.text == "R2.00"
+    assert len(lay.segments) == 1
+    # il segmento parte dal centro
+    assert lay.segments[0][0] == (1.0, 1.0)
+    # il testo sta oltre il bordo
+    assert math.hypot(lay.text_pos[0] - 1.0, lay.text_pos[1] - 1.0) > 2.0
+
+
+def test_iter_layouts_radius_su_arco_in_bisettrice():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    s = m.add_point(2.0, 0.0)
+    e = m.add_point(0.0, 2.0)
+    arc = m.add_arc(ctr, s, e)
+    cid = m.add_constraint(C.RADIUS, arc, value=2.0)
+    layouts = dict(iter_layouts(m))
+    lay = layouts[cid]
+    # bisettrice a 45°: direzione del testo nel primo quadrante
+    assert lay.text_pos[0] > 0 and lay.text_pos[1] > 0
+    assert lay.text == "R2.00"
+
+
 def test_iter_layouts_angolo_tra_parallele_fallback_testo():
     m = SketchModel()
     a = m.add_point(0.0, 0.0)

@@ -22,7 +22,7 @@ blender-addons/
 
 | Addon | Stato | Descrizione |
 |---|---|---|
-| `sketch_cad` | Slice 6 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
+| `sketch_cad` | Slice 7 | Sketch 2D parametrici con vincoli, dai quali ricavare solidi 3D |
 
 ## Sviluppo
 
@@ -65,5 +65,6 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 4** — selezione entità (click, Shift estende, A tutto) e cancellazione a cascata (linee dei punti rimossi, endpoint orfani, vincoli che le riferiscono)
 - [x] **Slice 5** — vincoli tra due linee: parallelo, perpendicolare, lunghezze uguali, angolo (valore editabile in gradi)
 - [x] **Slice 6** — quote in viewport: linee di misura con estensioni e tacchette, archi per gli angoli, testo allineato; "Modifica quota" col click sul testo
-- [ ] **Slice 7** — archi, cerchi, snapping evoluto, trim
-- [ ] **Slice 8** — sketch su faccia di mesh esistente + cut/join booleani
+- [x] **Slice 7** — cerchi (centro+raggio, estrusione a cilindro, vincolo raggio) e archi (centro/inizio/fine CCW, profili misti linea+arco, coerenza via solver)
+- [ ] **Slice 8** — trim, snapping evoluto (midpoint, griglia), drag delle quote
+- [ ] **Slice 9** — sketch su faccia di mesh esistente + cut/join booleani

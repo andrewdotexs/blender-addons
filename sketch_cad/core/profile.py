@@ -1,58 +1,74 @@
 """Riconoscimento dei profili chiusi (loop) nel grafo dello sketch.
 
-Limiti correnti (Slice 2): vengono riconosciuti solo i cicli semplici —
-componenti connesse in cui ogni punto ha grado 2 dopo la potatura delle
-code (linee di costruzione appese). Punti di incrocio con grado > 2 e
-fori (loop annidati) arriveranno con trim/booleane.
+Il grafo è un multigrafo: gli edge sono linee e archi (tra start ed end;
+il centro dell'arco non fa parte del bordo). Vengono riconosciuti i cicli
+semplici — componenti connesse in cui ogni punto ha grado 2 dopo la
+potatura delle code — inclusi i loop di due soli punti (linea+arco, due
+archi). I cerchi sono profili a sé e non passano da qui.
+
+Limiti correnti: punti di incrocio con grado > 2 e fori (loop annidati)
+arriveranno con trim/booleane.
 """
 
+from dataclasses import dataclass
+
+from . import geom
 from .model import SketchModel
 
-
-def signed_area(model: SketchModel, loop: list[int]) -> float:
-    """Area con segno del loop (shoelace): positiva se antiorario."""
-    area = 0.0
-    n = len(loop)
-    for i in range(n):
-        p = model.points[loop[i]]
-        q = model.points[loop[(i + 1) % n]]
-        area += p.u * q.v - q.u * p.v
-    return area / 2.0
+LINE = 'LINE'
+ARC = 'ARC'
 
 
-def find_closed_loops(model: SketchModel) -> list[list[int]]:
-    """Ritorna i cicli semplici come liste ordinate di id punto.
+@dataclass
+class Loop:
+    points: list[int]             # vertici del bordo in ordine
+    edges: list[tuple[str, int]]  # edges[i] collega points[i] → points[(i+1) % n]
 
-    Ogni loop è normalizzato: parte dal punto con id minimo e procede
-    in senso antiorario (area positiva → normale della faccia verso +Z).
+
+def signed_area(model: SketchModel, point_ids: list[int]) -> float:
+    """Area con segno del poligono dei vertici (shoelace, archi come corde)."""
+    return geom.polygon_area([(model.points[p].u, model.points[p].v)
+                              for p in point_ids])
+
+
+def find_closed_loops(model: SketchModel) -> list[Loop]:
+    """Ritorna i cicli semplici del grafo linee+archi.
+
+    Ogni loop parte dal punto con id minimo; l'orientamento NON è
+    normalizzato (lo fa tessellate_loop sulla geometria reale).
     """
-    adjacency: dict[int, set[int]] = {}
-    for line in model.lines.values():
-        adjacency.setdefault(line.a, set()).add(line.b)
-        adjacency.setdefault(line.b, set()).add(line.a)
+    # multigrafo: nodo → [(altro_nodo, kind, edge_id)]
+    adjacency: dict[int, list[tuple[int, str, int]]] = {}
 
-    # Potatura iterativa delle foglie: rimuove code e segmenti appesi,
-    # lasciando solo la parte ciclica del grafo.
-    leaves = [n for n, neighbors in adjacency.items() if len(neighbors) <= 1]
+    def add_edge(kind, eid, a, b):
+        adjacency.setdefault(a, []).append((b, kind, eid))
+        adjacency.setdefault(b, []).append((a, kind, eid))
+
+    for line in model.lines.values():
+        add_edge(LINE, line.id, line.a, line.b)
+    for arc in model.arcs.values():
+        add_edge(ARC, arc.id, arc.start, arc.end)
+
+    # potatura iterativa delle foglie (code, segmenti appesi)
+    leaves = [n for n, edges in adjacency.items() if len(edges) <= 1]
     while leaves:
         node = leaves.pop()
-        neighbors = adjacency.pop(node, None)
-        if neighbors is None:
+        edges = adjacency.pop(node, None)
+        if edges is None:
             continue
-        for nb in neighbors:
-            remaining = adjacency.get(nb)
+        for other, _kind, eid in edges:
+            remaining = adjacency.get(other)
             if remaining is None:
                 continue
-            remaining.discard(node)
+            remaining[:] = [e for e in remaining if e[2] != eid]
             if len(remaining) <= 1:
-                leaves.append(nb)
+                leaves.append(other)
 
-    loops: list[list[int]] = []
+    loops: list[Loop] = []
     visited: set[int] = set()
     for start in sorted(adjacency):
         if start in visited:
             continue
-        # Espandi la componente connessa e verifica che sia un ciclo semplice
         component: set[int] = set()
         stack = [start]
         degree_ok = True
@@ -63,24 +79,55 @@ def find_closed_loops(model: SketchModel) -> list[list[int]]:
             component.add(node)
             if len(adjacency[node]) != 2:
                 degree_ok = False
-            stack.extend(adjacency[node] - component)
+            stack.extend(other for other, _k, _e in adjacency[node]
+                         if other not in component)
         visited |= component
-        if not degree_ok or len(component) < 3:
-            continue
+        if not degree_ok or len(component) < 2:
+            continue  # incroci (grado != 2): ambiguo, non gestito
 
-        # Percorri il ciclo con direzione iniziale deterministica
+        # percorri il ciclo senza riusare gli edge (gestisce i multigrafi)
         first = min(component)
-        loop = [first]
-        prev = first
-        current = min(adjacency[first])
+        first_edge = min(adjacency[first], key=lambda e: e[2])
+        used_edges = {first_edge[2]}
+        loop_points = [first]
+        loop_edges = [(first_edge[1], first_edge[2])]
+        current = first_edge[0]
         while current != first:
-            loop.append(current)
-            prev, current = current, next(iter(adjacency[current] - {prev}))
-
-        if signed_area(model, loop) < 0:
-            loop.reverse()
-            i = loop.index(first)
-            loop = loop[i:] + loop[:i]
-        loops.append(loop)
+            loop_points.append(current)
+            other, kind, eid = next(
+                e for e in adjacency[current] if e[2] not in used_edges)
+            used_edges.add(eid)
+            loop_edges.append((kind, eid))
+            current = other
+        loops.append(Loop(loop_points, loop_edges))
 
     return loops
+
+
+def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]:
+    """Coordinate del bordo del loop, archi discretizzati, antiorario.
+
+    L'orientamento viene normalizzato sulla geometria tessellata (area
+    positiva → normale della faccia verso +Z), che resta corretto anche
+    per loop di due punti dove il poligono dei vertici è degenere.
+    """
+    coords: list[tuple[float, float]] = []
+    count = len(loop.points)
+    for i, pid in enumerate(loop.points):
+        p = model.points[pid]
+        coords.append((p.u, p.v))
+        kind, eid = loop.edges[i]
+        if kind != ARC:
+            continue
+        arc = model.arcs[eid]
+        center = model.points[arc.center]
+        start = model.points[arc.start]
+        end = model.points[arc.end]
+        pts = geom.arc_points((center.u, center.v), (start.u, start.v),
+                              (end.u, end.v))
+        if pid == arc.end:  # arco percorso al contrario nel loop
+            pts = pts[::-1]
+        coords.extend(pts[1:-1])  # gli estremi sono già vertici del loop
+    if count and geom.polygon_area(coords) < 0:
+        coords.reverse()
+    return coords

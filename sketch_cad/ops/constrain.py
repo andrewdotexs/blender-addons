@@ -231,6 +231,74 @@ class SKETCHCAD_OT_constrain_angle(_PickTwoLinesConstraintBase):
     constraint_type = C.ANGLE
 
 
+class SKETCHCAD_OT_constrain_radius(bpy.types.Operator):
+    bl_idname = "sketch_cad.constrain_radius"
+    bl_label = "Vincolo raggio"
+    bl_description = (
+        "Vincola il raggio di un cerchio o arco (parte dal valore attuale, "
+        "modificabile poi dal pannello o con Modifica quota)"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return (obj is not None and obj.sketch_cad.is_sketch
+                and solver.available())
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        context.workspace.status_text_set(
+            "Raggio: click su un cerchio o un arco | Click dx / Esc: annulla")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                model = props.load_model(self.obj)
+                target = pick.circular_under_mouse(context, event, self.obj, model)
+                if target is None:
+                    return {'RUNNING_MODAL'}
+                return self._apply(context, model, target)
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context, {'CANCELLED'})
+        return {'RUNNING_MODAL'}
+
+    def _apply(self, context, model, target):
+        circle = model.circles.get(target)
+        if circle is not None:
+            value = circle.radius
+        else:
+            arc = model.arcs[target]
+            center = model.points[arc.center]
+            start = model.points[arc.start]
+            value = math.hypot(start.u - center.u, start.v - center.v)
+
+        cid = model.add_constraint(C.RADIUS, target, value=value)
+        props.save_model(model, self.obj)
+        result = convert.resolve_and_update(self.obj)
+        if not result.ok:
+            model.remove_constraint(cid)
+            props.save_model(model, self.obj)
+            self.report({'ERROR'}, f"Vincolo rifiutato: {result.message}")
+            return self._finish(context, {'CANCELLED'})
+        self.report({'INFO'}, f"Raggio applicato (gradi di libertà: {result.dof})")
+        return self._finish(context, {'FINISHED'})
+
+    def _finish(self, context, status):
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        return status
+
+
 class SKETCHCAD_OT_remove_constraint(bpy.types.Operator):
     bl_idname = "sketch_cad.remove_constraint"
     bl_label = "Rimuovi vincolo"
@@ -261,6 +329,7 @@ _classes = (
     SKETCHCAD_OT_constrain_perpendicular,
     SKETCHCAD_OT_constrain_equal,
     SKETCHCAD_OT_constrain_angle,
+    SKETCHCAD_OT_constrain_radius,
     SKETCHCAD_OT_remove_constraint,
 )
 

@@ -191,6 +191,51 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(other_len - 2.0) < 1e-6, "EQUAL_LENGTH non ha seguito la quota"
     print("OK: sketch_cad quote interattive")
 
+    # Slice 7: cerchi (estrusione cilindro + vincolo raggio) e archi (profilo misto)
+    bpy.ops.sketch_cad.new_sketch()
+    obj3 = bpy.context.view_layer.objects.active
+    model11 = pkg.props.load_model(obj3)
+    ctr = model11.add_point(0.0, 0.0)
+    circle_id = model11.add_circle(ctr, 1.5)
+    pkg.props.save_model(model11, obj3)
+    n = pkg.convert.rebuild_profile_mesh(obj3)
+    assert n == 1, f"il cerchio non e diventato profilo: {n}"
+    assert len(obj3.data.polygons) == 1
+    assert len(obj3.data.vertices) == 48, "disco non tessellato a 48 vertici"
+
+    bpy.ops.sketch_cad.extrude()
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_mesh = obj3.evaluated_get(depsgraph).data
+    # cilindro: base + 48 lati + top
+    assert len(eval_mesh.polygons) == 50, \
+        f"attese 50 facce dal cilindro, trovate {len(eval_mesh.polygons)}"
+
+    model12 = pkg.props.load_model(obj3)
+    rad_cid = model12.add_constraint(consts.RADIUS, circle_id, value=2.0)
+    pkg.props.save_model(model12, obj3)
+    result = pkg.convert.resolve_and_update(obj3)
+    assert result.ok, f"solve con raggio fallito: {result.message}"
+    model13 = pkg.props.load_model(obj3)
+    assert abs(model13.circles[circle_id].radius - 2.0) < 1e-6, \
+        "raggio non aggiornato dal solver"
+    layouts = dict(pkg.core.dims.iter_layouts(model13))
+    assert layouts[rad_cid].text == "R2.00", "quota raggio mancante"
+
+    # mezzaluna: linea + arco = profilo chiuso di due punti
+    bpy.ops.sketch_cad.new_sketch()
+    obj4 = bpy.context.view_layer.objects.active
+    model14 = pkg.props.load_model(obj4)
+    ctr2 = model14.add_point(0.0, 0.0)
+    pa2 = model14.add_point(-1.0, 0.0)
+    pb2 = model14.add_point(1.0, 0.0)
+    model14.add_line(pa2, pb2)
+    model14.add_arc(ctr2, pb2, pa2)  # semicerchio superiore
+    pkg.props.save_model(model14, obj4)
+    n = pkg.convert.rebuild_profile_mesh(obj4)
+    assert n == 1, f"profilo misto linea+arco non riconosciuto: {n}"
+    assert len(obj4.data.vertices) > 4, "arco non tessellato nella mesh"
+    print("OK: sketch_cad cerchi e archi")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

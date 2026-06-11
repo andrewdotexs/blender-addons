@@ -85,10 +85,35 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
         line_handles[lid] = system.addLineSegment(
             point_handles[line.a], point_handles[line.b], _GROUP_SKETCH)
 
+    # archi: entity sempre presenti — l'equazione interna |c-s| == |c-e|
+    # mantiene la coerenza geometrica durante drag e solve.
+    # cerchi: entity (con Distance per il raggio) solo se vincolati.
+    circular_handles: dict[int, int] = {}
+    radius_handles: dict[int, int] = {}  # circle id -> Distance entity
+    for arc in model.arcs.values():
+        circular_handles[arc.id] = system.addArcOfCircle(
+            workplane, point_handles[arc.center],
+            point_handles[arc.start], point_handles[arc.end], _GROUP_SKETCH)
+    needed_circles = {
+        c.a for c in model.constraints.values()
+        if c.type in C.CIRCULAR_TYPES and c.a in model.circles
+    }
+    if needed_circles:
+        normal2d = system.addNormal2d(workplane, _GROUP_SKETCH)
+        for cid in needed_circles:
+            circle = model.circles[cid]
+            # addCircle (non la variante V): la Distance entity resta nostra
+            # e il raggio risolto si rilegge da lì
+            dist = system.addDistanceV(circle.radius, _GROUP_SKETCH)
+            radius_handles[cid] = dist
+            circular_handles[cid] = system.addCircle(
+                point_handles[circle.center], normal2d, dist, _GROUP_SKETCH)
+
     constraint_ids: dict[int, int] = {}  # handle slvs -> id vincolo nostro
     for c in model.constraints.values():
         handle = _add_constraint(
-            system, workplane, model, point_handles, line_handles, c)
+            system, workplane, model, point_handles, line_handles,
+            circular_handles, c)
         constraint_ids[handle] = c.id
 
     code = system.solve(_GROUP_SKETCH, True)
@@ -98,15 +123,23 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
             point = model.points[pid]
             point.u = system.getParam(system.getEntityParam(handle, 0)).val
             point.v = system.getParam(system.getEntityParam(handle, 1)).val
+        for cid, dist in radius_handles.items():
+            model.circles[cid].radius = system.getParam(
+                system.getEntityParam(dist, 0)).val
     failed = [constraint_ids[h] for h in system.Failed if h in constraint_ids]
     return SolveResult(ok, code, system.Dof, failed)
 
 
-def _add_constraint(system, workplane, model, point_handles, line_handles, c) -> int:
+def _add_constraint(system, workplane, model, point_handles, line_handles,
+                    circular_handles, c) -> int:
     """Traduce un nostro vincolo in un vincolo SolveSpace, ritorna l'handle."""
     if c.type == C.COINCIDENT:
         return system.addPointsCoincident(
             point_handles[c.a], point_handles[c.b], workplane, _GROUP_SKETCH)
+
+    if c.type == C.RADIUS:
+        # SolveSpace ragiona in diametri
+        return system.addDiameter(c.value * 2.0, circular_handles[c.a], _GROUP_SKETCH)
 
     if c.type in C.LINE_LINE_TYPES:
         la, lb = line_handles[c.a], line_handles[c.b]

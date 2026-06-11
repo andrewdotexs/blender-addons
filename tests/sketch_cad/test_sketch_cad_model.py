@@ -201,3 +201,65 @@ def test_delete_linea_rimuove_vincolo_a_due_linee():
     assert counts == (2, 1, 1)  # i due endpoint orfani, la linea, il vincolo
     assert m.constraints == {}
     assert set(m.lines) == {l2}
+
+
+def test_add_circle_e_arc_validazioni():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    s = m.add_point(1.0, 0.0)
+    e = m.add_point(0.0, 1.0)
+    assert m.add_circle(ctr, 2.0) in m.circles
+    with pytest.raises(KeyError):
+        m.add_circle(999, 1.0)
+    with pytest.raises(ValueError):
+        m.add_circle(ctr, 0.0)
+    assert m.add_arc(ctr, s, e) in m.arcs
+    with pytest.raises(ValueError):
+        m.add_arc(ctr, s, s)
+    with pytest.raises(KeyError):
+        m.add_arc(ctr, s, 999)
+
+
+def test_delete_cerchio_rimuove_centro_orfano():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    circle = m.add_circle(ctr, 1.0)
+    m.add_constraint(C.RADIUS, circle, value=1.0)
+    counts = m.delete_entities({circle})
+    assert counts == (1, 1, 1)  # centro orfano, cerchio, vincolo raggio
+    assert not m.points and not m.circles and not m.constraints
+
+
+def test_delete_punto_centro_cascata_cerchio():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    m.add_circle(ctr, 1.0)
+    counts = m.delete_entities({ctr})
+    assert counts == (1, 1, 0)
+    assert not m.circles
+
+
+def test_delete_arco_conserva_punti_usati_da_linee():
+    # mezzaluna: linea A-B + arco; cancello l'arco, A e B restano (linea),
+    # il centro resta orfano e sparisce
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    a = m.add_point(-1.0, 0.0)
+    b = m.add_point(1.0, 0.0)
+    m.add_line(a, b)
+    arc = m.add_arc(ctr, b, a)
+    counts = m.delete_entities({arc})
+    assert counts == (1, 1, 0)  # solo il centro orfano + l'arco
+    assert set(m.points) == {a, b}
+    assert not m.arcs
+
+
+def test_delete_punto_start_cascata_arco():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    s = m.add_point(1.0, 0.0)
+    e = m.add_point(0.0, 1.0)
+    m.add_arc(ctr, s, e)
+    counts = m.delete_entities({s})
+    assert counts == (3, 1, 0)  # tutti i punti orfani + l'arco
+    assert not m.points and not m.arcs

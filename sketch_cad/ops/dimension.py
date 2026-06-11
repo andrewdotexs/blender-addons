@@ -74,7 +74,7 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
     def invoke(self, context, event):
         model = props.load_model(context.active_object)
         c = model.constraints.get(self.constraint_id)
-        if c is None or c.type not in (C.DISTANCE, C.ANGLE):
+        if c is None or c.type not in (C.DISTANCE, C.ANGLE, C.RADIUS):
             return {'CANCELLED'}
         self._is_angle = c.type == C.ANGLE
         if self._is_angle:
@@ -90,7 +90,7 @@ class SKETCHCAD_OT_set_dimension_value(bpy.types.Operator):
         obj = context.active_object
         model = props.load_model(obj)
         c = model.constraints.get(self.constraint_id)
-        if c is None or c.type not in (C.DISTANCE, C.ANGLE):
+        if c is None or c.type not in (C.DISTANCE, C.ANGLE, C.RADIUS):
             self.report({'WARNING'}, "Quota non trovata")
             return {'CANCELLED'}
         old_value = c.value
