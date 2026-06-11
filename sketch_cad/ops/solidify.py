@@ -151,8 +151,10 @@ class SKETCHCAD_OT_create_linked_mesh(bpy.types.Operator):
             other.select_set(False)
         obj.select_set(True)
         context.view_layer.objects.active = obj
+        # lo sketch si nasconde (stile CAD): si riapre con "Modifica sketch"
+        sketch.hide_set(True)
         self.report({'INFO'},
-                    f"{obj.name} segue {sketch.name} (ora in 'Sketches')")
+                    f"{obj.name} segue {sketch.name} (nascosto in 'Sketches')")
         return {'FINISHED'}
 
 
@@ -215,6 +217,10 @@ class SKETCHCAD_OT_consolidate(bpy.types.Operator):
             data.constraints.clear()
             obj.display_type = 'TEXTURED'
             obj.hide_render = False
+            try:
+                obj.hide_set(False)  # il risultato del consolida è visibile
+            except RuntimeError:
+                pass
         elif not self.keep_sketch and source is not None:
             others = [o for o in bpy.data.objects
                       if o != obj and convert.linked_source(o) == source]
@@ -228,12 +234,68 @@ class SKETCHCAD_OT_consolidate(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class SKETCHCAD_OT_edit_linked_sketch(bpy.types.Operator):
+    bl_idname = "sketch_cad.edit_linked_sketch"
+    bl_label = "Modifica sketch"
+    bl_description = (
+        "Mostra e attiva lo sketch sorgente di questa mesh (la mesh resta "
+        "visibile e segue le modifiche in tempo reale)"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return convert.linked_source(context.active_object) is not None
+
+    def execute(self, context):
+        source = convert.linked_source(context.active_object)
+        try:
+            source.hide_set(False)
+        except RuntimeError:
+            self.report({'ERROR'},
+                        "Lo sketch non è nel view layer: riattiva la collection Sketches")
+            return {'CANCELLED'}
+        for other in context.selected_objects:
+            other.select_set(False)
+        source.select_set(True)
+        context.view_layer.objects.active = source
+        return {'FINISHED'}
+
+
+class SKETCHCAD_OT_back_to_linked(bpy.types.Operator):
+    bl_idname = "sketch_cad.back_to_linked"
+    bl_label = "Torna alla mesh"
+    bl_description = "Nasconde lo sketch e riattiva la sua mesh collegata"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def execute(self, context):
+        sketch = context.active_object
+        linked = next((o for o in context.scene.objects
+                       if convert.linked_source(o) == sketch), None)
+        if linked is None:
+            self.report({'WARNING'}, "Nessuna mesh collegata a questo sketch")
+            return {'CANCELLED'}
+        for other in context.selected_objects:
+            other.select_set(False)
+        linked.select_set(True)
+        context.view_layer.objects.active = linked
+        sketch.hide_set(True)
+        return {'FINISHED'}
+
+
 _classes = (
     SKETCHCAD_OT_extrude,
     SKETCHCAD_OT_boolean_cut,
     SKETCHCAD_OT_boolean_join,
     SKETCHCAD_OT_create_linked_mesh,
     SKETCHCAD_OT_consolidate,
+    SKETCHCAD_OT_edit_linked_sketch,
+    SKETCHCAD_OT_back_to_linked,
 )
 
 

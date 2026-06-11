@@ -34,6 +34,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             if source is not None:
                 box = layout.box()
                 box.label(text=f"Mesh collegata a: {source.name}", icon='LINKED')
+                box.operator("sketch_cad.edit_linked_sketch", icon='GREASEPENCIL')
                 box.operator("sketch_cad.consolidate", icon='CHECKMARK')
             else:
                 layout.label(text="Nessuno sketch attivo", icon='INFO')
@@ -120,6 +121,11 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         row.operator("sketch_cad.create_linked_mesh", text="Mesh collegata",
                      icon='LINKED')
         row.operator("sketch_cad.consolidate", text="Consolida", icon='CHECKMARK')
+        linked = next((o for o in context.scene.objects
+                       if convert.linked_source(o) == obj), None)
+        if linked is not None:
+            solid.operator("sketch_cad.back_to_linked",
+                           text=f"Torna a {linked.name}", icon='LOOP_BACK')
 
         _draw_params(layout, context)
 
