@@ -68,24 +68,28 @@ def test_sketch_cad_persistenza(module_name):
     assert len(obj.data.polygons) == 1, "mesh-profilo non rigenerata"
 
     bpy.ops.sketch_cad.extrude()
-    mod = obj.modifiers.get(pkg.convert.MODIFIER_NAME)
-    assert mod is not None and mod.type == 'NODES', "modificatore GN mancante"
-    assert mod.node_group is not None, "node group mancante"
+    solid_obj = bpy.context.view_layer.objects.active
+    assert solid_obj != obj, "l'estrusione deve creare un oggetto separato"
+    assert pkg.convert.linked_source(solid_obj) == obj, "mesh estrusa non collegata"
+    assert obj.hide_get(), "lo sketch deve nascondersi dopo l'estrusione"
+    assert len(obj.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
+    mod = pkg.convert.solid_modifier(solid_obj)
+    assert mod is not None and mod.node_group is not None, "modificatore solido mancante"
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    eval_mesh = obj.evaluated_get(depsgraph).data
+    eval_mesh = solid_obj.evaluated_get(depsgraph).data
     # triangolo estruso = base + 3 lati + top
     assert len(eval_mesh.polygons) == 5, f"attese 5 facce estruse, trovate {len(eval_mesh.polygons)}"
     zmax = max(v.co.z for v in eval_mesh.vertices)
     assert abs(zmax - 0.2) < 1e-6, f"depth di default non applicato: zmax={zmax}"
 
     # parametrico: cambio Depth → il solido si aggiorna
-    identifier = pkg.convert.depth_prop_identifier(mod.node_group)
+    identifier = pkg.convert.socket_identifier(mod.node_group, "Depth")
     assert identifier is not None, "socket Depth non trovato"
     mod[identifier] = 0.7
-    obj.update_tag()
+    solid_obj.update_tag()
     depsgraph.update()
-    eval_mesh = obj.evaluated_get(depsgraph).data
+    eval_mesh = solid_obj.evaluated_get(depsgraph).data
     zmax = max(v.co.z for v in eval_mesh.vertices)
     assert abs(zmax - 0.7) < 1e-6, f"depth modificato non applicato: zmax={zmax}"
     print("OK: sketch_cad estrusione GN parametrica")
@@ -205,8 +209,9 @@ def test_sketch_cad_persistenza(module_name):
     assert len(obj3.data.vertices) == 48, "disco non tessellato a 48 vertici"
 
     bpy.ops.sketch_cad.extrude()
+    solid3 = bpy.context.view_layer.objects.active
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    eval_mesh = obj3.evaluated_get(depsgraph).data
+    eval_mesh = solid3.evaluated_get(depsgraph).data
     # cilindro: base + 48 lati + top
     assert len(eval_mesh.polygons) == 50, \
         f"attese 50 facce dal cilindro, trovate {len(eval_mesh.polygons)}"
@@ -277,17 +282,24 @@ def test_sketch_cad_persistenza(module_name):
     pkg.props.save_model(model17, sk)
 
     bpy.ops.sketch_cad.boolean_cut()
+    sk_solid = next((o for o in bpy.context.scene.objects
+                     if pkg.convert.linked_source(o) == sk), None)
+    assert sk_solid is not None, "operando boolean (mesh estrusa) mancante"
     bool_mod = next((m for m in cube.modifiers if m.type == 'BOOLEAN'), None)
     assert bool_mod is not None, "modificatore boolean mancante sul bersaglio"
-    assert bool_mod.operation == 'DIFFERENCE' and bool_mod.object == sk
-    ext_mod = sk.modifiers.get(pkg.convert.MODIFIER_NAME)
-    ident = pkg.convert.depth_prop_identifier(ext_mod.node_group)
+    assert bool_mod.operation == 'DIFFERENCE' and bool_mod.object == sk_solid
+    assert len(sk.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
+    ext_mod = pkg.convert.solid_modifier(sk_solid)
+    ident = pkg.convert.socket_identifier(ext_mod.node_group, "Depth")
     assert ext_mod[ident] < 0, "il cut deve estrudere verso l'interno (depth negativo)"
-    assert sk.display_type == 'WIRE', "lo sketch operando deve passare a wireframe"
+    assert sk_solid.display_type == 'WIRE', "l'operando deve passare a wireframe"
+    assert bpy.context.view_layer.objects.active == cube, \
+        "dopo la booleana il bersaglio deve essere attivo"
     depsgraph = bpy.context.evaluated_depsgraph_get()
     n_faces = len(cube.evaluated_get(depsgraph).data.polygons)
     assert n_faces > 6, f"il taglio non ha inciso il cubo: {n_faces} facce"
 
+    bpy.context.view_layer.objects.active = sk
     bpy.ops.sketch_cad.boolean_join()
     assert bool_mod.operation == 'UNION', "join non applicato"
     assert ext_mod[ident] > 0, "il join deve estrudere verso l'esterno"
@@ -397,7 +409,7 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(_length(sk3, a3, b3) - 6.0) < 1e-6, "catena rotta dopo il rename"
     print("OK: sketch_cad espressioni e parametri derivati")
 
-    # Slice 13: mesh collegata (live via Object Info) + consolida
+    # Slice 14: lo sketch resta 2D, l'estrusione è una mesh separata
     bpy.ops.sketch_cad.new_sketch()
     sk_src = bpy.context.view_layer.objects.active
     assert any(c.name == "Sketches" for c in sk_src.users_collection), \
@@ -406,30 +418,26 @@ def test_sketch_cad_persistenza(module_name):
     c_ctr = model20.add_point(0.0, 0.0)
     c_id = model20.add_circle(c_ctr, 1.5)
     pkg.props.save_model(model20, sk_src)
-    bpy.ops.sketch_cad.extrude()
 
-    bpy.ops.sketch_cad.create_linked_mesh()
+    bpy.ops.sketch_cad.extrude()
     linked = bpy.context.view_layer.objects.active
-    assert linked != sk_src, "la mesh collegata deve essere un nuovo oggetto"
+    assert linked != sk_src, "l'estrusione deve creare un oggetto separato"
     assert pkg.convert.linked_source(linked) == sk_src, "sorgente non tracciata"
     assert all(c.name != "Sketches" for c in linked.users_collection), \
-        "la mesh collegata non deve stare in Sketches"
-    assert "Sketches" in bpy.data.collections, "collection Sketches mancante"
+        "la mesh estrusa non deve stare in Sketches"
     assert sk_src.name in bpy.data.collections["Sketches"].objects
     assert sk_src.display_type == 'WIRE'
-    assert sk_src.hide_get(), "lo sketch deve nascondersi alla creazione della collegata"
+    assert sk_src.hide_get(), "lo sketch deve nascondersi dopo l'estrusione"
+    assert len(sk_src.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
 
     # navigazione bidirezionale: Modifica sketch ⇄ Torna alla mesh
     # (visibilità mutuamente esclusiva: o lo sketch o il pezzo)
-    extrude_mod = sk_src.modifiers.get(pkg.convert.MODIFIER_NAME)
     bpy.ops.sketch_cad.edit_linked_sketch()
     assert not sk_src.hide_get(), "Modifica sketch non ha mostrato lo sketch"
     assert linked.hide_get(), "la mesh deve nascondersi mentre si edita lo sketch"
     assert bpy.context.view_layer.objects.active == sk_src
-    assert extrude_mod.show_viewport is False, \
-        "in modalità sketch l'estrusione deve essere spenta (niente gabbia wireframe)"
 
-    # auto-riparazione: una linked finita in Sketches (file vecchi) viene spostata
+    # auto-riparazione: una mesh finita in Sketches (file vecchi) viene spostata
     for coll in list(linked.users_collection):
         coll.objects.unlink(linked)
     bpy.data.collections["Sketches"].objects.link(linked)
@@ -438,39 +446,39 @@ def test_sketch_cad_persistenza(module_name):
     assert sk_src.hide_get(), "Torna alla mesh non ha nascosto lo sketch"
     assert not linked.hide_get(), "Torna alla mesh non ha rimostrato la mesh"
     assert bpy.context.view_layer.objects.active == linked
-    assert extrude_mod.show_viewport is True, "estrusione non riattivata"
     assert all(c.name != "Sketches" for c in linked.users_collection), \
         "auto-riparazione collection mancata"
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
     eval_faces = len(linked.evaluated_get(depsgraph).data.polygons)
-    assert eval_faces == 50, f"la mesh collegata non mostra il cilindro: {eval_faces}"
+    assert eval_faces == 50, f"la mesh estrusa non mostra il cilindro: {eval_faces}"
 
-    # parametrico: cambio il raggio dello sketch → la collegata segue (depsgraph)
+    # parametrico: cambio il raggio dello sketch → la mesh segue (depsgraph)
     model21 = pkg.props.load_model(sk_src)
     model21.circles[c_id].radius = 2.5
     pkg.props.save_model(model21, sk_src)
     pkg.convert.rebuild_profile_mesh(sk_src)
     depsgraph = bpy.context.evaluated_depsgraph_get()
     xmax = max(v.co.x for v in linked.evaluated_get(depsgraph).data.vertices)
-    assert abs(xmax - 2.5) < 1e-4, f"mesh collegata non aggiornata: xmax={xmax}"
+    assert abs(xmax - 2.5) < 1e-4, f"mesh estrusa non aggiornata: xmax={xmax}"
 
-    # consolida la collegata: mesh pura, lo sketch (default) resta
+    # consolida: mesh pura, lo sketch (default) resta
     bpy.ops.sketch_cad.consolidate()
     assert len(linked.modifiers) == 0, "modificatori non applicati dal consolida"
     assert len(linked.data.polygons) == 50, "geometria non baked"
     assert sk_src.name in bpy.data.objects, "sketch eliminato nonostante keep"
 
-    # consolida lo sketch stesso senza conservarlo: diventa mesh normale
+    # seconda estrusione, poi consolida senza conservare lo sketch
+    src_name = sk_src.name
     bpy.context.view_layer.objects.active = sk_src
+    bpy.ops.sketch_cad.extrude()
+    solid2 = bpy.context.view_layer.objects.active
+    assert solid2 != linked, "la seconda estrusione deve creare una nuova mesh"
     bpy.ops.sketch_cad.consolidate(keep_sketch=False)
-    assert not sk_src.sketch_cad.is_sketch, "lo sketch consolidato resta sketch"
-    assert len(sk_src.sketch_cad.points) == 0, "dati sketch non ripuliti"
-    assert len(sk_src.modifiers) == 0
-    assert len(sk_src.data.polygons) == 50, "mesh dello sketch non baked"
-    assert all(c.name != "Sketches" for c in sk_src.users_collection), \
-        "l'oggetto consolidato deve uscire dalla collection Sketches"
-    print("OK: sketch_cad mesh collegata + consolida")
+    assert len(solid2.modifiers) == 0
+    assert src_name not in bpy.data.objects, \
+        "lo sketch doveva essere eliminato dal consolida senza keep"
+    print("OK: sketch_cad mesh estrusa separata + consolida")
 
 
 FUNCTIONAL_TESTS = {

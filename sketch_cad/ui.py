@@ -33,7 +33,12 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             source = convert.linked_source(obj) if obj is not None else None
             if source is not None:
                 box = layout.box()
-                box.label(text=f"Mesh collegata a: {source.name}", icon='LINKED')
+                box.label(text=f"Mesh estrusa da: {source.name}", icon='LINKED')
+                mod = convert.solid_modifier(obj)
+                if mod is not None and mod.node_group is not None:
+                    identifier = convert.socket_identifier(mod.node_group, "Depth")
+                    if identifier is not None:
+                        box.prop(mod, f'["{identifier}"]', text="Profondità")
                 box.operator("sketch_cad.edit_linked_sketch", icon='GREASEPENCIL')
                 box.operator("sketch_cad.consolidate", icon='CHECKMARK')
             else:
@@ -112,20 +117,16 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row.operator("sketch_cad.boolean_cut", text="Taglia", icon='MOD_BOOLEAN')
             row.operator("sketch_cad.boolean_join", text="Unisci", icon='MOD_BOOLEAN')
 
-        mod = obj.modifiers.get(convert.MODIFIER_NAME)
-        if mod is not None and mod.type == 'NODES' and mod.node_group is not None:
-            identifier = convert.depth_prop_identifier(mod.node_group)
-            if identifier is not None:
-                solid.prop(mod, f'["{identifier}"]', text="Profondità")
-        row = solid.row(align=True)
-        row.operator("sketch_cad.create_linked_mesh", text="Mesh collegata",
-                     icon='LINKED')
-        row.operator("sketch_cad.consolidate", text="Consolida", icon='CHECKMARK')
-        linked = next((o for o in context.scene.objects
-                       if convert.linked_source(o) == obj), None)
-        if linked is not None:
+        linked_meshes = convert.linked_meshes_of(context, obj)
+        if linked_meshes:
+            mod = convert.solid_modifier(linked_meshes[0])
+            if mod is not None and mod.node_group is not None:
+                identifier = convert.socket_identifier(mod.node_group, "Depth")
+                if identifier is not None:
+                    solid.prop(mod, f'["{identifier}"]', text="Profondità")
             solid.operator("sketch_cad.back_to_linked",
-                           text=f"Torna a {linked.name}", icon='LOOP_BACK')
+                           text=f"Torna a {linked_meshes[0].name}",
+                           icon='LOOP_BACK')
 
         _draw_params(layout, context)
 

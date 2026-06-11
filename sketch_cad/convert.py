@@ -12,9 +12,10 @@ import bpy
 from . import props
 from .core import geom, profile, solver
 
-MODIFIER_NAME = "SketchCAD Extrude"
-NODE_GROUP_NAME = "SketchCAD Extrude"
-LINKED_GROUP_NAME = "SketchCAD Linked"
+MODIFIER_NAME = "SketchCAD Extrude"      # legacy: estrusione sullo sketch (pre-0.14)
+NODE_GROUP_NAME = "SketchCAD Extrude"    # legacy
+LINKED_GROUP_NAME = "SketchCAD Linked"   # legacy: mesh collegata senza estrusione
+SOLID_GROUP_NAME = "SketchCAD Solid"     # mesh estrusa: Object Info + estrusione
 
 
 def rebuild_profile_mesh(obj) -> int:
@@ -68,57 +69,6 @@ def resolve_and_update(obj, dragged=None) -> solver.SolveResult:
     return result
 
 
-def get_or_create_extrude_group():
-    group = bpy.data.node_groups.get(NODE_GROUP_NAME)
-    if group is not None:
-        return group
-
-    group = bpy.data.node_groups.new(NODE_GROUP_NAME, 'GeometryNodeTree')
-    group.interface.new_socket(
-        "Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
-    depth = group.interface.new_socket(
-        "Depth", in_out='INPUT', socket_type='NodeSocketFloat')
-    depth.subtype = 'DISTANCE'
-    depth.default_value = 0.2
-    group.interface.new_socket(
-        "Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
-
-    # Extrude Mesh da solo lascia il solido aperto sotto (sposta la faccia
-    # e crea i lati): la base è la faccia originale flippata (normale -Z),
-    # unita e saldata con Merge by Distance.
-    group_in = group.nodes.new('NodeGroupInput')
-    group_in.location = (-400, 0)
-    group_out = group.nodes.new('NodeGroupOutput')
-    group_out.location = (400, 0)
-    extrude = group.nodes.new('GeometryNodeExtrudeMesh')
-    extrude.location = (-150, 100)
-    extrude.mode = 'FACES'
-    flip = group.nodes.new('GeometryNodeFlipFaces')
-    flip.location = (-150, -150)
-    join = group.nodes.new('GeometryNodeJoinGeometry')
-    join.location = (50, 0)
-    merge = group.nodes.new('GeometryNodeMergeByDistance')
-    merge.location = (220, 0)
-    merge.inputs["Distance"].default_value = 1e-5
-
-    group.links.new(group_in.outputs["Geometry"], extrude.inputs["Mesh"])
-    group.links.new(group_in.outputs["Depth"], extrude.inputs["Offset Scale"])
-    group.links.new(group_in.outputs["Geometry"], flip.inputs["Mesh"])
-    group.links.new(extrude.outputs["Mesh"], join.inputs["Geometry"])
-    group.links.new(flip.outputs["Mesh"], join.inputs["Geometry"])
-    group.links.new(join.outputs["Geometry"], merge.inputs["Geometry"])
-    group.links.new(merge.outputs["Geometry"], group_out.inputs["Geometry"])
-    return group
-
-
-def ensure_extrude_modifier(obj):
-    mod = obj.modifiers.get(MODIFIER_NAME)
-    if mod is None:
-        mod = obj.modifiers.new(MODIFIER_NAME, 'NODES')
-        mod.node_group = get_or_create_extrude_group()
-    return mod
-
-
 def socket_identifier(group, name, in_out='INPUT') -> str | None:
     """Identifier della IDProperty del modifier per un socket del gruppo."""
     for item in group.interface.items_tree:
@@ -133,33 +83,54 @@ def depth_prop_identifier(group) -> str | None:
     return socket_identifier(group, "Depth")
 
 
-def get_or_create_linked_group():
-    """Node group della mesh collegata: Object Info realizzato sullo sketch.
+def get_or_create_solid_group():
+    """Node group della mesh estrusa: lo sketch (profilo 2D) entra via
+    Object Info e viene estruso qui, con base chiusa.
 
-    La sincronizzazione è del depsgraph: la mesh collegata mostra lo sketch
-    valutato (estrusione inclusa) senza alcun codice di sync.
+    La sincronizzazione è del depsgraph: la mesh mostra lo sketch valutato
+    senza alcun codice di sync; lo sketch resta un puro disegno 2D.
     """
-    group = bpy.data.node_groups.get(LINKED_GROUP_NAME)
+    group = bpy.data.node_groups.get(SOLID_GROUP_NAME)
     if group is not None:
         return group
 
-    group = bpy.data.node_groups.new(LINKED_GROUP_NAME, 'GeometryNodeTree')
+    group = bpy.data.node_groups.new(SOLID_GROUP_NAME, 'GeometryNodeTree')
     group.interface.new_socket(
         "Sketch", in_out='INPUT', socket_type='NodeSocketObject')
+    depth = group.interface.new_socket(
+        "Depth", in_out='INPUT', socket_type='NodeSocketFloat')
+    depth.subtype = 'DISTANCE'
+    depth.default_value = 0.2
     group.interface.new_socket(
         "Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
 
     group_in = group.nodes.new('NodeGroupInput')
-    group_in.location = (-250, 0)
+    group_in.location = (-450, 0)
     group_out = group.nodes.new('NodeGroupOutput')
-    group_out.location = (250, 0)
+    group_out.location = (450, 0)
     info = group.nodes.new('GeometryNodeObjectInfo')
-    info.location = (0, 0)
+    info.location = (-250, 0)
     info.transform_space = 'RELATIVE'  # a trasformazione identità la mesh
     #                                    appare esattamente dove sta lo sketch
+    extrude = group.nodes.new('GeometryNodeExtrudeMesh')
+    extrude.location = (-50, 100)
+    extrude.mode = 'FACES'
+    flip = group.nodes.new('GeometryNodeFlipFaces')
+    flip.location = (-50, -150)
+    join = group.nodes.new('GeometryNodeJoinGeometry')
+    join.location = (120, 0)
+    merge = group.nodes.new('GeometryNodeMergeByDistance')
+    merge.location = (290, 0)
+    merge.inputs["Distance"].default_value = 1e-5
 
     group.links.new(group_in.outputs["Sketch"], info.inputs["Object"])
-    group.links.new(info.outputs["Geometry"], group_out.inputs["Geometry"])
+    group.links.new(info.outputs["Geometry"], extrude.inputs["Mesh"])
+    group.links.new(group_in.outputs["Depth"], extrude.inputs["Offset Scale"])
+    group.links.new(info.outputs["Geometry"], flip.inputs["Mesh"])
+    group.links.new(extrude.outputs["Mesh"], join.inputs["Geometry"])
+    group.links.new(flip.outputs["Mesh"], join.inputs["Geometry"])
+    group.links.new(join.outputs["Geometry"], merge.inputs["Geometry"])
+    group.links.new(merge.outputs["Geometry"], group_out.inputs["Geometry"])
     return group
 
 
@@ -191,14 +162,29 @@ def normal_collection(context):
     return context.scene.collection
 
 
-def linked_source(obj):
-    """Lo sketch sorgente se obj è una mesh collegata, altrimenti None."""
+def solid_modifier(obj):
+    """Il modificatore "mesh estrusa" di obj, o None."""
     if obj is None or obj.type != 'MESH':
         return None
     for mod in obj.modifiers:
         if (mod.type == 'NODES' and mod.node_group is not None
-                and mod.node_group.name.startswith(LINKED_GROUP_NAME)):
-            identifier = socket_identifier(mod.node_group, "Sketch")
-            if identifier is not None:
-                return mod.get(identifier)
+                and (mod.node_group.name.startswith(SOLID_GROUP_NAME)
+                     or mod.node_group.name.startswith(LINKED_GROUP_NAME))):
+            return mod
     return None
+
+
+def linked_source(obj):
+    """Lo sketch sorgente se obj è una mesh estrusa/collegata, altrimenti None."""
+    mod = solid_modifier(obj)
+    if mod is None:
+        return None
+    identifier = socket_identifier(mod.node_group, "Sketch")
+    if identifier is None:
+        return None
+    return mod.get(identifier)
+
+
+def linked_meshes_of(context, sketch):
+    """Le mesh estruse/collegate che hanno sketch come sorgente."""
+    return [o for o in context.scene.objects if linked_source(o) == sketch]

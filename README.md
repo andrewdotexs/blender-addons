@@ -72,6 +72,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 11** — parametri di scena: tabella nome→valore condivisa da tutti gli sketch del file, quote legabili dal dialog Modifica quota; il cambio di un parametro propaga ovunque; rename aggiorna i binding, la rimozione slega le quote senza toccare la geometria
 - [x] **Slice 12** — espressioni: quote e parametri accettano `base*2 + 0.5` (valutatore AST con whitelist: aritmetica, pi, sqrt/abs/min/max); parametri derivati valutati in ordine di dipendenza con cicli rilevati; il rename riscrive i nomi dentro tutte le espressioni
 - [x] **Slice 13** — sketch → mesh: "Crea mesh collegata" (oggetto che segue lo sketch in tempo reale via Object Info GN; lo sketch si nasconde nella collection Sketches, navigazione con "Modifica sketch" ⇄ "Torna alla mesh") e "Consolida" (bake esplicito a mesh pura, con o senza conservare lo sketch); avviso in edit mode sugli sketch
+- [x] **Slice 14** — modello "sketch sempre 2D": l'estrusione crea direttamente la mesh separata e collegata (lo sketch non ospita mai il solido — niente modificatori sullo sketch); le booleane usano la mesh estrusa come operando; "Mesh collegata" assorbita da "Estrudi profilo"; Profondità visibile da entrambi i pannelli; i file pre-0.14 migrano al primo Estrudi
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,
