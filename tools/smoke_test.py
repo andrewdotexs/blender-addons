@@ -397,6 +397,51 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(_length(sk3, a3, b3) - 6.0) < 1e-6, "catena rotta dopo il rename"
     print("OK: sketch_cad espressioni e parametri derivati")
 
+    # Slice 13: mesh collegata (live via Object Info) + consolida
+    bpy.ops.sketch_cad.new_sketch()
+    sk_src = bpy.context.view_layer.objects.active
+    model20 = pkg.props.load_model(sk_src)
+    c_ctr = model20.add_point(0.0, 0.0)
+    c_id = model20.add_circle(c_ctr, 1.5)
+    pkg.props.save_model(model20, sk_src)
+    bpy.ops.sketch_cad.extrude()
+
+    bpy.ops.sketch_cad.create_linked_mesh()
+    linked = bpy.context.view_layer.objects.active
+    assert linked != sk_src, "la mesh collegata deve essere un nuovo oggetto"
+    assert pkg.convert.linked_source(linked) == sk_src, "sorgente non tracciata"
+    assert "Sketches" in bpy.data.collections, "collection Sketches mancante"
+    assert sk_src.name in bpy.data.collections["Sketches"].objects
+    assert sk_src.display_type == 'WIRE'
+
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_faces = len(linked.evaluated_get(depsgraph).data.polygons)
+    assert eval_faces == 50, f"la mesh collegata non mostra il cilindro: {eval_faces}"
+
+    # parametrico: cambio il raggio dello sketch → la collegata segue (depsgraph)
+    model21 = pkg.props.load_model(sk_src)
+    model21.circles[c_id].radius = 2.5
+    pkg.props.save_model(model21, sk_src)
+    pkg.convert.rebuild_profile_mesh(sk_src)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    xmax = max(v.co.x for v in linked.evaluated_get(depsgraph).data.vertices)
+    assert abs(xmax - 2.5) < 1e-4, f"mesh collegata non aggiornata: xmax={xmax}"
+
+    # consolida la collegata: mesh pura, lo sketch (default) resta
+    bpy.ops.sketch_cad.consolidate()
+    assert len(linked.modifiers) == 0, "modificatori non applicati dal consolida"
+    assert len(linked.data.polygons) == 50, "geometria non baked"
+    assert sk_src.name in bpy.data.objects, "sketch eliminato nonostante keep"
+
+    # consolida lo sketch stesso senza conservarlo: diventa mesh normale
+    bpy.context.view_layer.objects.active = sk_src
+    bpy.ops.sketch_cad.consolidate(keep_sketch=False)
+    assert not sk_src.sketch_cad.is_sketch, "lo sketch consolidato resta sketch"
+    assert len(sk_src.sketch_cad.points) == 0, "dati sketch non ripuliti"
+    assert len(sk_src.modifiers) == 0
+    assert len(sk_src.data.polygons) == 50, "mesh dello sketch non baked"
+    print("OK: sketch_cad mesh collegata + consolida")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

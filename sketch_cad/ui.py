@@ -21,8 +21,22 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
                      icon='SNAP_FACE')
 
         obj = context.active_object
+        if obj is not None and obj.sketch_cad.is_sketch and obj.mode == 'EDIT':
+            warn = layout.box()
+            warn.label(text="Sketch in Edit Mode", icon='ERROR')
+            warn.label(text="Le modifiche manuali alla mesh")
+            warn.label(text="verranno sovrascritte dai tool sketch.")
+            warn.label(text="Per editare liberamente: Consolida.")
+            return
+
         if obj is None or not obj.sketch_cad.is_sketch:
-            layout.label(text="Nessuno sketch attivo", icon='INFO')
+            source = convert.linked_source(obj) if obj is not None else None
+            if source is not None:
+                box = layout.box()
+                box.label(text=f"Mesh collegata a: {source.name}", icon='LINKED')
+                box.operator("sketch_cad.consolidate", icon='CHECKMARK')
+            else:
+                layout.label(text="Nessuno sketch attivo", icon='INFO')
             _draw_params(layout, context)
             return
 
@@ -102,6 +116,10 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             identifier = convert.depth_prop_identifier(mod.node_group)
             if identifier is not None:
                 solid.prop(mod, f'["{identifier}"]', text="Profondità")
+        row = solid.row(align=True)
+        row.operator("sketch_cad.create_linked_mesh", text="Mesh collegata",
+                     icon='LINKED')
+        row.operator("sketch_cad.consolidate", text="Consolida", icon='CHECKMARK')
 
         _draw_params(layout, context)
 

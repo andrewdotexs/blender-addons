@@ -14,6 +14,7 @@ from .core import geom, profile, solver
 
 MODIFIER_NAME = "SketchCAD Extrude"
 NODE_GROUP_NAME = "SketchCAD Extrude"
+LINKED_GROUP_NAME = "SketchCAD Linked"
 
 
 def rebuild_profile_mesh(obj) -> int:
@@ -118,10 +119,58 @@ def ensure_extrude_modifier(obj):
     return mod
 
 
+def socket_identifier(group, name, in_out='INPUT') -> str | None:
+    """Identifier della IDProperty del modifier per un socket del gruppo."""
+    for item in group.interface.items_tree:
+        if (item.item_type == 'SOCKET' and item.in_out == in_out
+                and item.name == name):
+            return item.identifier
+    return None
+
+
 def depth_prop_identifier(group) -> str | None:
     """Identifier della IDProperty del modifier che pilota Depth."""
-    for item in group.interface.items_tree:
-        if (item.item_type == 'SOCKET' and item.in_out == 'INPUT'
-                and item.name == "Depth"):
-            return item.identifier
+    return socket_identifier(group, "Depth")
+
+
+def get_or_create_linked_group():
+    """Node group della mesh collegata: Object Info realizzato sullo sketch.
+
+    La sincronizzazione è del depsgraph: la mesh collegata mostra lo sketch
+    valutato (estrusione inclusa) senza alcun codice di sync.
+    """
+    group = bpy.data.node_groups.get(LINKED_GROUP_NAME)
+    if group is not None:
+        return group
+
+    group = bpy.data.node_groups.new(LINKED_GROUP_NAME, 'GeometryNodeTree')
+    group.interface.new_socket(
+        "Sketch", in_out='INPUT', socket_type='NodeSocketObject')
+    group.interface.new_socket(
+        "Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+
+    group_in = group.nodes.new('NodeGroupInput')
+    group_in.location = (-250, 0)
+    group_out = group.nodes.new('NodeGroupOutput')
+    group_out.location = (250, 0)
+    info = group.nodes.new('GeometryNodeObjectInfo')
+    info.location = (0, 0)
+    info.transform_space = 'RELATIVE'  # a trasformazione identità la mesh
+    #                                    appare esattamente dove sta lo sketch
+
+    group.links.new(group_in.outputs["Sketch"], info.inputs["Object"])
+    group.links.new(info.outputs["Geometry"], group_out.inputs["Geometry"])
+    return group
+
+
+def linked_source(obj):
+    """Lo sketch sorgente se obj è una mesh collegata, altrimenti None."""
+    if obj is None or obj.type != 'MESH':
+        return None
+    for mod in obj.modifiers:
+        if (mod.type == 'NODES' and mod.node_group is not None
+                and mod.node_group.name.startswith(LINKED_GROUP_NAME)):
+            identifier = socket_identifier(mod.node_group, "Sketch")
+            if identifier is not None:
+                return mod.get(identifier)
     return None
