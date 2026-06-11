@@ -15,7 +15,10 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
 
     def draw(self, context):
         layout = self.layout
-        layout.operator("sketch_cad.new_sketch", icon='ADD')
+        row = layout.row(align=True)
+        row.operator("sketch_cad.new_sketch", icon='ADD')
+        row.operator("sketch_cad.new_sketch_on_face", text="Su faccia",
+                     icon='SNAP_FACE')
 
         obj = context.active_object
         if obj is None or not obj.sketch_cad.is_sketch:
@@ -84,6 +87,12 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         label = "1 profilo chiuso" if n_profiles == 1 else f"{n_profiles} profili chiusi"
         solid.label(text=label, icon='MESH_DATA')
         solid.operator("sketch_cad.extrude", icon='MOD_SOLIDIFY')
+        target = data.target_object
+        if target is not None:
+            solid.label(text=f"Su: {target.name}", icon='OBJECT_DATA')
+            row = solid.row(align=True)
+            row.operator("sketch_cad.boolean_cut", text="Taglia", icon='MOD_BOOLEAN')
+            row.operator("sketch_cad.boolean_join", text="Unisci", icon='MOD_BOOLEAN')
 
         mod = obj.modifiers.get(convert.MODIFIER_NAME)
         if mod is not None and mod.type == 'NODES' and mod.node_group is not None:

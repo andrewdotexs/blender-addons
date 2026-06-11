@@ -79,6 +79,9 @@ class SketchCadObjectData(bpy.types.PropertyGroup):
     is_sketch: bpy.props.BoolProperty(default=False)
     schema_version: bpy.props.IntProperty(default=1)
     next_id: bpy.props.IntProperty(default=1)
+    # mesh su cui lo sketch è stato creato (Sketch su faccia): bersaglio
+    # di default per le operazioni booleane
+    target_object: bpy.props.PointerProperty(type=bpy.types.Object)
     points: bpy.props.CollectionProperty(type=SketchPointProp)
     lines: bpy.props.CollectionProperty(type=SketchLineProp)
     circles: bpy.props.CollectionProperty(type=SketchCircleProp)

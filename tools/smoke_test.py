@@ -18,6 +18,7 @@ from pathlib import Path
 
 import addon_utils
 import bpy
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_MODULE = "smoke_test"
@@ -257,6 +258,40 @@ def test_sketch_cad_persistenza(module_name):
     assert {new_arc.start, new_arc.end} == {ca, cb}, "merge dei punti di taglio mancato"
     assert n == 1, f"la mezzaluna post-trim non chiude un profilo: {n}"
     print("OK: sketch_cad trim con merge dei tagli")
+
+    # Slice 9: sketch sulla faccia top di un cubo + cut/join booleani
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    cube = bpy.context.view_layer.objects.active
+    matrix = pkg.ops.sketch.sketch_matrix_for_face(
+        Vector((0.0, 0.0, 1.0)), Vector((0.0, 0.0, 1.0)))
+    assert (matrix.col[2].to_3d() - Vector((0.0, 0.0, 1.0))).length < 1e-6, \
+        "matrice sketch-su-faccia: +Z deve coincidere con la normale"
+
+    bpy.ops.sketch_cad.new_sketch()
+    sk = bpy.context.view_layer.objects.active
+    sk.matrix_world = matrix
+    sk.sketch_cad.target_object = cube
+    model17 = pkg.props.load_model(sk)
+    hole_ctr = model17.add_point(0.0, 0.0)
+    model17.add_circle(hole_ctr, 0.5)
+    pkg.props.save_model(model17, sk)
+
+    bpy.ops.sketch_cad.boolean_cut()
+    bool_mod = next((m for m in cube.modifiers if m.type == 'BOOLEAN'), None)
+    assert bool_mod is not None, "modificatore boolean mancante sul bersaglio"
+    assert bool_mod.operation == 'DIFFERENCE' and bool_mod.object == sk
+    ext_mod = sk.modifiers.get(pkg.convert.MODIFIER_NAME)
+    ident = pkg.convert.depth_prop_identifier(ext_mod.node_group)
+    assert ext_mod[ident] < 0, "il cut deve estrudere verso l'interno (depth negativo)"
+    assert sk.display_type == 'WIRE', "lo sketch operando deve passare a wireframe"
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    n_faces = len(cube.evaluated_get(depsgraph).data.polygons)
+    assert n_faces > 6, f"il taglio non ha inciso il cubo: {n_faces} facce"
+
+    bpy.ops.sketch_cad.boolean_join()
+    assert bool_mod.operation == 'UNION', "join non applicato"
+    assert ext_mod[ident] > 0, "il join deve estrudere verso l'esterno"
+    print("OK: sketch_cad sketch su faccia + boolean parametrici")
 
 
 FUNCTIONAL_TESTS = {
