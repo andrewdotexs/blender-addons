@@ -3,6 +3,7 @@
 import bpy
 
 from .. import convert, pick, props
+from ..core import constraints as C
 from ..core import solver, trim
 
 
@@ -206,11 +207,13 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
         self.obj = context.active_object
         self.initial = props.load_model(self.obj)  # snapshot per Esc
         self.dragging_pid = None
+        self.snap_target = None  # ('POINT', pid) | ('MID', line_id)
         self.moved = False
         context.window_manager.modal_handler_add(self)
         context.window.cursor_modal_set('SCROLL_XY')
         context.workspace.status_text_set(
-            "Click su un punto e trascina | Rilascia: conferma | Esc: annulla")
+            "Click su un punto e trascina (con aggancio a punti e punti medi) | "
+            "Rilascia: conferma | Esc: annulla")
         return {'RUNNING_MODAL'}
 
     def modal(self, context, event):
@@ -220,6 +223,7 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
         if event.type == 'MOUSEMOVE' and self.dragging_pid is not None:
             target = pick.mouse_to_plane(context, event, self.obj)
             if target is not None:
+                target = self._apply_snap(context, event, target)
                 self._move_to(context, target)
             return {'RUNNING_MODAL'}
 
@@ -230,12 +234,56 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
                     context, event, self.obj, model)
                 return {'RUNNING_MODAL'}
             if event.value == 'RELEASE' and self.dragging_pid is not None:
+                self._commit_snap_constraint(context)
                 return self._finish(context, restore=False)
 
         if event.value == 'PRESS' and event.type in {'RIGHTMOUSE', 'ESC'}:
             return self._finish(context, restore=self.moved)
 
         return {'RUNNING_MODAL'}
+
+    def _apply_snap(self, context, event, target):
+        """Magnetismo verso punti e midpoint; ricorda il bersaglio per il
+        vincolo da creare al rilascio."""
+        self.snap_target = None
+        model = props.load_model(self.obj)
+        pid = pick.point_under_mouse(
+            context, event, self.obj, model, exclude={self.dragging_pid})
+        if pid is not None:
+            self.snap_target = ('POINT', pid)
+            p = model.points[pid]
+            return (p.u, p.v)
+        # i midpoint delle linee incidenti al punto trascinato si muovono
+        # con lui: agganciarli sarebbe instabile
+        incident = {line.id for line in model.lines.values()
+                    if self.dragging_pid in (line.a, line.b)}
+        hit = pick.midpoint_under_mouse(
+            context, event, self.obj, model, exclude=incident)
+        if hit is not None:
+            line_id, mid = hit
+            self.snap_target = ('MID', line_id)
+            return mid
+        return target
+
+    def _commit_snap_constraint(self, context):
+        """Rilascio su uno snap: aggancio con un vincolo vero (stile CAD)."""
+        if self.snap_target is None or not self.moved or not solver.available():
+            return
+        kind, other = self.snap_target
+        ctype = C.COINCIDENT if kind == 'POINT' else C.MIDPOINT
+        model = props.load_model(self.obj)
+        try:
+            cid = model.add_constraint(ctype, self.dragging_pid, other)
+        except (KeyError, ValueError):
+            return
+        props.save_model(model, self.obj)
+        result = convert.resolve_and_update(self.obj)
+        if not result.ok:
+            model.remove_constraint(cid)
+            props.save_model(model, self.obj)
+            self.report({'WARNING'}, f"Aggancio rifiutato: {result.message}")
+            return
+        self.report({'INFO'}, f"Vincolo aggiunto: {C.LABELS[ctype]}")
 
     def _move_to(self, context, target):
         """Porta il punto trascinato verso target rispettando i vincoli.

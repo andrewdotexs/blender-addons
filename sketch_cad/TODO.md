@@ -2,25 +2,33 @@
 
 ## Bug (priorità alta)
 
-- Come vedi nell'immagine, ho disegnato un primo segmento, poi, partendo dal suo punto medio, ne ho disegnato un altro. Se provo a disegnare un segmento dalla metà del segmento già diviso non riesco (il segmento in rosso è quello che avrei voluto disegnare) 
+- ✅ **Risolto (Slice 10)** — Come vedi nell'immagine, ho disegnato un primo segmento, poi, partendo dal suo punto medio, ne ho disegnato un altro. Se provo a disegnare un segmento dalla metà del segmento già diviso non riesco (il segmento in rosso è quello che avrei voluto disegnare)
+  → *ora esiste lo snap "su linea": si può partire da un punto qualsiasi di un segmento (marker azzurro piccolo), con vincolo "Punto su linea" automatico*
 ![bug001](..\static\images\bug001.png)
 
-- Quando si inserisce un vincolo che comprende un segmento creato a partire dal punto medio di un altro segmento, questo non reta agganciato al punto medio (vedi cerchi in rosso)
+- ✅ **Risolto (Slice 10)** — Quando si inserisce un vincolo che comprende un segmento creato a partire dal punto medio di un altro segmento, questo non reta agganciato al punto medio (vedi cerchi in rosso)
+  → *lo snap al punto medio ora crea il vincolo "Punto medio": il punto resta agganciato anche quando il solver muove la linea*
 ![bug002a](..\static\images\bug002a.png)
 ![bug002b](..\static\images\bug002b.png)
 
-- Quando disegno una linea partendo dal punto medio di un segmento e poi successivamento muovo il vertice, questo non resta agganciato e si muove liberamente.
+- ✅ **Risolto (Slice 10)** — Quando disegno una linea partendo dal punto medio di un segmento e poi successivamento muovo il vertice, questo non resta agganciato e si muove liberamente.
+  → *stesso fix: il vincolo "Punto medio" tiene il punto al suo posto durante il drag*
 
 ## Migliorie (priorità media)
 
-- Aggiungere lo snap dei vertici anche quando si spostano tramite la funzione "Muovi punto"
+- ✅ **Risolto (Slice 10)** — Aggiungere lo snap dei vertici anche quando si spostano tramite la funzione "Muovi punto"
+  → *magnetismo verso punti e punti medi durante il drag; al rilascio su uno snap viene creato il vincolo (Coincidenti / Punto medio)*
 
-- Visualizzare le quote anche per il cerchio e l'arco quando si seleziona "Raggio"
+- ✅ **Risolto (541ddd7)** — Visualizzare le quote anche per il cerchio e l'arco quando si seleziona "Raggio"
+  → *era un bug del filtro overlay: le quote raggio ora si disegnano (linea radiale + testo R…)*
 
-- Aggiungere le curve come elemento nativo dello sketch
+- ⏳ Aggiungere le curve come elemento nativo dello sketch
+  → *slice dedicato da pianificare: py-slvs supporta le cubiche Bezier (addCubic + tangenze), ma tocca entità, profili, trim e tool*
 
 ## Nuove funzionalità (**prima di implementarle ragioniamo assieme**) (priorità bassa)
 
-- Aggiungere la gestione parametrica con la possibilità di assegnare lo stesso parametro a più dimensioni della geometria
+- 💬 Aggiungere la gestione parametrica con la possibilità di assegnare lo stesso parametro a più dimensioni della geometria
+  → *in discussione: tabella parametri + binding sulle quote; da decidere se per-sketch o per-file*
 
-- Implementare la conversione da scketch a mesh di Blender nativa. Le modifiche fatte sullo sketch dovranno riflettersi sulla mesh nativa. Tutte le operazioni di modifica eseguite sulla mesh nativa, dovranno poter essere modificate (nei loro parametri) e/o cancellate (ritornando alla situazione pre-modifica)
+- 💬 Implementare la conversione da scketch a mesh di Blender nativa. Le modifiche fatte sullo sketch dovranno riflettersi sulla mesh nativa. Tutte le operazioni di modifica eseguite sulla mesh nativa, dovranno poter essere modificate (nei loro parametri) e/o cancellate (ritornando alla situazione pre-modifica)
+  → *in discussione: la riparametrizzazione delle modifiche native non è tracciabile in Blender; opzioni realistiche: (a) "Applica" one-way con bake della catena, (b) feature-stack interno che rigenera la mesh*

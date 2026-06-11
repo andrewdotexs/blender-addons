@@ -15,14 +15,18 @@ PERPENDICULAR = 'PERPENDICULAR'
 EQUAL_LENGTH = 'EQUAL_LENGTH'
 ANGLE = 'ANGLE'
 RADIUS = 'RADIUS'
+MIDPOINT = 'MIDPOINT'
+POINT_ON_LINE = 'POINT_ON_LINE'
 
 # Classificazione per arità/entità riferite: guida validazione, solver e UI.
 POINT_POINT_TYPES = frozenset({COINCIDENT})          # a, b = punti
 LINE_TYPES = frozenset({HORIZONTAL, VERTICAL, DISTANCE})  # a = linea
 LINE_LINE_TYPES = frozenset({PARALLEL, PERPENDICULAR, EQUAL_LENGTH, ANGLE})  # a, b = linee
 CIRCULAR_TYPES = frozenset({RADIUS})                 # a = cerchio o arco
+POINT_LINE_TYPES = frozenset({MIDPOINT, POINT_ON_LINE})  # a = punto, b = linea
 
-TYPES = POINT_POINT_TYPES | LINE_TYPES | LINE_LINE_TYPES | CIRCULAR_TYPES
+TYPES = (POINT_POINT_TYPES | LINE_TYPES | LINE_LINE_TYPES | CIRCULAR_TYPES
+         | POINT_LINE_TYPES)
 
 LABELS = {
     COINCIDENT: "Coincidenti",
@@ -34,6 +38,8 @@ LABELS = {
     EQUAL_LENGTH: "Lunghezze uguali",
     ANGLE: "Angolo",
     RADIUS: "Raggio",
+    MIDPOINT: "Punto medio",
+    POINT_ON_LINE: "Punto su linea",
 }
 
 

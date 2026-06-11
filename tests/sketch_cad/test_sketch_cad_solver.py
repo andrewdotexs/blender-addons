@@ -183,6 +183,39 @@ def test_radius_su_arco_muove_i_punti():
     assert abs(rs - 1.0) < 1e-6 and abs(re - 1.0) < 1e-6
 
 
+def test_midpoint_segue_la_linea_durante_il_drag():
+    # scenario bug002/003 del TODO: punto medio vincolato, muovo un estremo
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    line = m.add_line(a, b)
+    mid = m.add_point(2.0, 0.0)
+    m.add_constraint(C.MIDPOINT, mid, line)
+
+    result = solver.solve(m, dragged={b: (8.0, 2.0)})
+    assert result.ok
+    assert abs(m.points[b].u - 8.0) < 1e-6 and abs(m.points[b].v - 2.0) < 1e-6
+    expected = ((m.points[a].u + m.points[b].u) / 2,
+                (m.points[a].v + m.points[b].v) / 2)
+    assert abs(m.points[mid].u - expected[0]) < 1e-6
+    assert abs(m.points[mid].v - expected[1]) < 1e-6
+
+
+def test_point_on_line_resta_sulla_retta():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    line = m.add_line(a, b)
+    p = m.add_point(1.0, 0.0)
+    m.add_constraint(C.POINT_ON_LINE, p, line)
+
+    result = solver.solve(m, dragged={b: (4.0, 4.0)})
+    assert result.ok
+    pa, pb, pp = m.points[a], m.points[b], m.points[p]
+    cross = ((pb.u - pa.u) * (pp.v - pa.v) - (pb.v - pa.v) * (pp.u - pa.u))
+    assert abs(cross) < 1e-6  # il punto giace sulla retta della linea
+
+
 def test_drag_endpoint_arco_mantiene_coerenza():
     m = SketchModel()
     ctr = m.add_point(0.0, 0.0)

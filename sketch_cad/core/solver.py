@@ -73,11 +73,13 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
         if handle is not None:
             system.addWhereDragged(handle, workplane, _GROUP_SKETCH)
 
-    # line entities solo per le linee riferite da vincoli a due linee
+    # line entities solo per le linee riferite da vincoli che le richiedono
     needed_lines: set[int] = set()
     for c in model.constraints.values():
         if c.type in C.LINE_LINE_TYPES:
             needed_lines.add(c.a)
+            needed_lines.add(c.b)
+        elif c.type in C.POINT_LINE_TYPES:
             needed_lines.add(c.b)
     line_handles: dict[int, int] = {}
     for lid in needed_lines:
@@ -140,6 +142,13 @@ def _add_constraint(system, workplane, model, point_handles, line_handles,
     if c.type == C.RADIUS:
         # SolveSpace ragiona in diametri
         return system.addDiameter(c.value * 2.0, circular_handles[c.a], _GROUP_SKETCH)
+
+    if c.type == C.MIDPOINT:
+        return system.addMidPoint(
+            point_handles[c.a], line_handles[c.b], workplane, _GROUP_SKETCH)
+    if c.type == C.POINT_ON_LINE:
+        return system.addPointOnLine(
+            point_handles[c.a], line_handles[c.b], workplane, _GROUP_SKETCH)
 
     if c.type in C.LINE_LINE_TYPES:
         la, lb = line_handles[c.a], line_handles[c.b]

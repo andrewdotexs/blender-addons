@@ -7,6 +7,7 @@ import gpu
 from mathutils import Vector
 
 from .. import convert, overlay, pick, props
+from ..core import constraints as C
 from ..core import geom, solver
 
 SNAP_PX = 12.0   # raggio di aggancio agli endpoint esistenti, in pixel
@@ -38,7 +39,8 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         self.prev_pid = None     # ultimo punto fissato
         self.preview_co = None   # (u, v) sotto il mouse
         self.snap_pid = None     # punto esistente agganciato
-        self.snap_kind = None    # 'POINT' | 'MID' | 'GRID' | None
+        self.snap_kind = None    # 'POINT' | 'MID' | 'EDGE' | 'GRID' | None
+        self.snap_line = None    # linea dello snap MID/EDGE
         self.lines_added = 0
 
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
@@ -75,6 +77,7 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         self.preview_co = pick.mouse_to_plane(context, event, self.obj)
         self.snap_pid = None
         self.snap_kind = None
+        self.snap_line = None
         if self.preview_co is not None:
             self.snap_pid = pick.point_under_mouse(
                 context, event, self.obj, self.model, SNAP_PX)
@@ -83,23 +86,41 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
                 self.preview_co = (p.u, p.v)
                 self.snap_kind = 'POINT'
             else:
-                mid = pick.midpoint_under_mouse(
+                hit = pick.midpoint_under_mouse(
                     context, event, self.obj, self.model, SNAP_PX)
-                if mid is not None:
-                    self.preview_co = mid
+                if hit is not None:
+                    self.snap_line, self.preview_co = hit
                     self.snap_kind = 'MID'
-                elif event.ctrl:
-                    self.preview_co = (
-                        round(self.preview_co[0] / GRID_STEP) * GRID_STEP,
-                        round(self.preview_co[1] / GRID_STEP) * GRID_STEP)
-                    self.snap_kind = 'GRID'
+                else:
+                    hit = pick.line_projection_under_mouse(
+                        context, event, self.obj, self.model, SNAP_PX * 0.75)
+                    if hit is not None:
+                        self.snap_line, self.preview_co = hit
+                        self.snap_kind = 'EDGE'
+                    elif event.ctrl:
+                        self.preview_co = (
+                            round(self.preview_co[0] / GRID_STEP) * GRID_STEP,
+                            round(self.preview_co[1] / GRID_STEP) * GRID_STEP)
+                        self.snap_kind = 'GRID'
         context.area.tag_redraw()
 
     def _place_point(self):
         """Fissa un punto; ritorna True se la polilinea va chiusa qui."""
         if self.preview_co is None:
             return False
-        pid = self.snap_pid if self.snap_pid is not None else self.model.add_point(*self.preview_co)
+        if self.snap_pid is not None:
+            pid = self.snap_pid
+        else:
+            pid = self.model.add_point(*self.preview_co)
+            # lo snap su una linea non è solo magnetismo: il punto nuovo
+            # resta legato alla linea da un vincolo vero
+            if self.snap_line is not None and solver.available():
+                ctype = {'MID': C.MIDPOINT, 'EDGE': C.POINT_ON_LINE}.get(self.snap_kind)
+                if ctype is not None:
+                    try:
+                        self.model.add_constraint(ctype, pid, self.snap_line)
+                    except (KeyError, ValueError):
+                        pass
 
         if self.prev_pid is not None and pid != self.prev_pid:
             before = len(self.model.lines)
@@ -124,9 +145,12 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         context.workspace.status_text_set(None)
         context.area.tag_redraw()
         if self.lines_added:
-            # La mesh-profilo segue sempre lo sketch: i profili chiusi
-            # diventano facce (e alimentano l'eventuale estrusione GN).
-            convert.rebuild_profile_mesh(self.obj)
+            # La mesh-profilo segue sempre lo sketch; il resolve fa entrare
+            # subito nel sistema gli eventuali vincoli di snap creati.
+            if solver.available():
+                convert.resolve_and_update(self.obj)
+            else:
+                convert.rebuild_profile_mesh(self.obj)
             self.report({'INFO'}, f"Aggiunti {self.lines_added} segmenti")
             return {'FINISHED'}
         return {'CANCELLED'}
@@ -152,6 +176,8 @@ def _draw_preview(op):
         overlay.draw_points([current], overlay.COL_SNAP, 11.0)
     elif snap_kind == 'MID':
         overlay.draw_points([current], overlay.COL_DIM, 9.0)
+    elif snap_kind == 'EDGE':
+        overlay.draw_points([current], overlay.COL_DIM, 6.5)
     elif snap_kind == 'GRID':
         overlay.draw_points([current], overlay.COL_LABEL, 7.0)
     else:

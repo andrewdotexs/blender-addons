@@ -8,7 +8,8 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 from dataclasses import dataclass
 
 from .constraints import (CIRCULAR_TYPES, COINCIDENT, LINE_LINE_TYPES,
-                          POINT_POINT_TYPES, TYPES, Constraint)
+                          POINT_LINE_TYPES, POINT_POINT_TYPES, TYPES,
+                          Constraint)
 
 
 @dataclass
@@ -133,6 +134,15 @@ class SketchModel:
         elif ctype in CIRCULAR_TYPES:
             if a not in self.circles and a not in self.arcs:
                 raise KeyError(f"Cerchio o arco inesistente: {a}")
+        elif ctype in POINT_LINE_TYPES:
+            if a not in self.points:
+                raise KeyError(f"Punto inesistente: {a}")
+            if b not in self.lines:
+                raise KeyError(f"Linea inesistente: {b}")
+            line = self.lines[b]
+            if a in (line.a, line.b):
+                raise ValueError(
+                    f"{ctype}: il punto non può essere un estremo della linea stessa")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -204,6 +214,9 @@ class SketchModel:
                     doomed_constraints.add(c.id)
             elif c.type in CIRCULAR_TYPES:
                 if c.a not in self.circles and c.a not in self.arcs:
+                    doomed_constraints.add(c.id)
+            elif c.type in POINT_LINE_TYPES:
+                if c.a not in self.points or c.b not in self.lines:
                     doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)

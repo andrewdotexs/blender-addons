@@ -263,3 +263,34 @@ def test_delete_punto_start_cascata_arco():
     counts = m.delete_entities({s})
     assert counts == (3, 1, 0)  # tutti i punti orfani + l'arco
     assert not m.points and not m.arcs
+
+
+def test_add_constraint_punto_linea_validazioni():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    line = m.add_line(a, b)
+    p = m.add_point(2.0, 0.0)
+    assert m.add_constraint(C.MIDPOINT, p, line) in m.constraints
+    with pytest.raises(KeyError):
+        m.add_constraint(C.POINT_ON_LINE, 999, line)
+    with pytest.raises(KeyError):
+        m.add_constraint(C.POINT_ON_LINE, p, 999)
+    with pytest.raises(ValueError):
+        # un estremo della linea non può esserne il punto medio
+        m.add_constraint(C.MIDPOINT, a, line)
+
+
+def test_delete_linea_rimuove_vincolo_punto_linea_ma_non_il_punto():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    line = m.add_line(a, b)
+    p = m.add_point(2.0, 0.0)
+    other = m.add_point(2.0, 3.0)
+    m.add_line(p, other)  # p è usato anche da un'altra linea
+    m.add_constraint(C.MIDPOINT, p, line)
+    counts = m.delete_entities({line})
+    # a e b orfani, la linea, il vincolo; p sopravvive (usato dall'altra linea)
+    assert counts == (2, 1, 1)
+    assert p in m.points and not m.constraints

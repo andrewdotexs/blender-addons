@@ -25,8 +25,11 @@ def mouse_to_plane(context, event, obj):
     return (local.x, local.y)
 
 
-def point_under_mouse(context, event, obj, model, max_px=14.0):
-    """Id del punto del modello entro max_px pixel dal mouse, o None."""
+def point_under_mouse(context, event, obj, model, max_px=14.0, exclude=None):
+    """Id del punto del modello entro max_px pixel dal mouse, o None.
+
+    exclude: insieme opzionale di id punto da ignorare.
+    """
     region = context.region
     rv3d = context.region_data
     mouse = Vector((event.mouse_region_x, event.mouse_region_y))
@@ -34,6 +37,8 @@ def point_under_mouse(context, event, obj, model, max_px=14.0):
     best = None
     best_d = max_px
     for p in model.points.values():
+        if exclude is not None and p.id in exclude:
+            continue
         world = mw @ Vector((p.u, p.v, 0.0))
         screen = view3d_utils.location_3d_to_region_2d(region, rv3d, world)
         if screen is None:
@@ -71,8 +76,11 @@ def line_under_mouse(context, event, obj, model, max_px=10.0):
     return best
 
 
-def midpoint_under_mouse(context, event, obj, model, max_px=10.0):
-    """(u, v) del midpoint di linea entro max_px pixel dal mouse, o None."""
+def midpoint_under_mouse(context, event, obj, model, max_px=10.0, exclude=None):
+    """(line_id, (u, v)) del midpoint di linea entro max_px dal mouse, o None.
+
+    exclude: insieme opzionale di id linea da ignorare.
+    """
     region = context.region
     rv3d = context.region_data
     mouse = Vector((event.mouse_region_x, event.mouse_region_y))
@@ -80,6 +88,8 @@ def midpoint_under_mouse(context, event, obj, model, max_px=10.0):
     best = None
     best_d = max_px
     for line in model.lines.values():
+        if exclude is not None and line.id in exclude:
+            continue
         pa = model.points.get(line.a)
         pb = model.points.get(line.b)
         if pa is None or pb is None:
@@ -91,9 +101,33 @@ def midpoint_under_mouse(context, event, obj, model, max_px=10.0):
             continue
         d = (screen - mouse).length
         if d < best_d:
-            best = mid
+            best = (line.id, mid)
             best_d = d
     return best
+
+
+def line_projection_under_mouse(context, event, obj, model, max_px=10.0):
+    """(line_id, (u, v)) della proiezione del mouse sulla linea più vicina.
+
+    La proiezione è clampata al segmento; None se nessuna linea è
+    entro max_px pixel.
+    """
+    line_id = line_under_mouse(context, event, obj, model, max_px)
+    if line_id is None:
+        return None
+    co = mouse_to_plane(context, event, obj)
+    if co is None:
+        return None
+    line = model.lines[line_id]
+    pa = model.points[line.a]
+    pb = model.points[line.b]
+    dx, dy = pb.u - pa.u, pb.v - pa.v
+    length2 = dx * dx + dy * dy
+    if length2 < 1e-18:
+        return None
+    t = ((co[0] - pa.u) * dx + (co[1] - pa.v) * dy) / length2
+    t = min(max(t, 0.0), 1.0)
+    return line_id, (pa.u + dx * t, pa.v + dy * t)
 
 
 def circular_under_mouse(context, event, obj, model, max_px=10.0):

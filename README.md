@@ -68,6 +68,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 7** — cerchi (centro+raggio, estrusione a cilindro, vincolo raggio) e archi (centro/inizio/fine CCW, profili misti linea+arco, coerenza via solver)
 - [x] **Slice 8** — trim alle intersezioni (linee, cerchi→archi, archi; merge dei punti di taglio, non spezza l'entità intersecante), snap midpoint/griglia-Ctrl nel tool linea, quote lineari trascinabili
 - [x] **Slice 9** — sketch sul piano di una faccia (raycast, sketch agganciato al bersaglio) + Taglia/Unisci come Boolean parametrici sul bersaglio
+- [x] **Slice 10** — snap topologici: gli snap a punto medio e su linea creano i vincoli Punto medio / Punto su linea (i punti restano agganciati quando il solver muove la geometria); Muovi punto con magnetismo e aggancio al rilascio
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,

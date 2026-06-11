@@ -293,6 +293,29 @@ def test_sketch_cad_persistenza(module_name):
     assert ext_mod[ident] > 0, "il join deve estrudere verso l'esterno"
     print("OK: sketch_cad sketch su faccia + boolean parametrici")
 
+    # Slice 10: snap topologici — scenario bug002 del TODO: il punto medio
+    # vincolato resta agganciato quando il solver muove la linea
+    bpy.ops.sketch_cad.new_sketch()
+    obj6 = bpy.context.view_layer.objects.active
+    model18 = pkg.props.load_model(obj6)
+    sa = model18.add_point(0.0, 0.0)
+    sb = model18.add_point(4.0, 0.0)
+    s_line = model18.add_line(sa, sb)
+    s_mid = model18.add_point(2.0, 0.0)
+    s_top = model18.add_point(2.0, 3.0)
+    model18.add_line(s_mid, s_top)
+    model18.add_constraint(consts.MIDPOINT, s_mid, s_line)
+    pkg.props.save_model(model18, obj6)
+
+    result = pkg.convert.resolve_and_update(obj6, dragged={sb: (8.0, 2.0)})
+    assert result.ok, f"solve con midpoint fallito: {result.message}"
+    model19 = pkg.props.load_model(obj6)
+    pa, pb, pm = model19.points[sa], model19.points[sb], model19.points[s_mid]
+    assert abs(pm.u - (pa.u + pb.u) / 2) < 1e-6, "punto medio staccato dalla linea"
+    assert abs(pm.v - (pa.v + pb.v) / 2) < 1e-6
+    assert len(model19.constraints) == 1, "vincolo midpoint non persistito"
+    print("OK: sketch_cad snap topologici (midpoint vincolato)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
