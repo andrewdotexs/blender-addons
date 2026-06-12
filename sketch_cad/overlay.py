@@ -27,6 +27,7 @@ COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
 COL_DIM = (0.45, 0.75, 1.0, 0.95)  # quote: linee e testo
+FONT_SIZE = 16.0  # dimensione del testo di quote e glifi vincolo
 
 # glifi ASCII-safe (niente simboli unicode: dipendono dal font UI)
 _CONSTRAINT_GLYPHS = {
@@ -161,7 +162,7 @@ def _draw_constraint_labels():
     lines = {l.id: (l.a, l.b) for l in data.lines}
 
     font = 0
-    blf.size(font, 13.0)
+    blf.size(font, FONT_SIZE)
     blf.color(font, *COL_LABEL)
     stacked: dict[int, int] = {}  # più vincoli sulla stessa linea: impila i glifi
     for c in data.constraints:

@@ -99,6 +99,9 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
     needed_circles = {
         c.a for c in model.constraints.values()
         if c.type in C.CIRCULAR_TYPES and c.a in model.circles
+    } | {
+        c.b for c in model.constraints.values()
+        if c.type in C.POINT_CIRCULAR_TYPES and c.b in model.circles
     }
     if needed_circles:
         normal2d = system.addNormal2d(workplane, _GROUP_SKETCH)
@@ -149,6 +152,9 @@ def _add_constraint(system, workplane, model, point_handles, line_handles,
     if c.type == C.POINT_ON_LINE:
         return system.addPointOnLine(
             point_handles[c.a], line_handles[c.b], workplane, _GROUP_SKETCH)
+    if c.type == C.POINT_ON_CIRCLE:
+        return system.addPointOnCircle(
+            point_handles[c.a], circular_handles[c.b], _GROUP_SKETCH)
 
     if c.type in C.LINE_LINE_TYPES:
         la, lb = line_handles[c.a], line_handles[c.b]

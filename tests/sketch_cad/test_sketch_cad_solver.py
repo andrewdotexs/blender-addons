@@ -216,6 +216,21 @@ def test_point_on_line_resta_sulla_retta():
     assert abs(cross) < 1e-6  # il punto giace sulla retta della linea
 
 
+def test_point_on_circle_segue_il_cerchio():
+    m = SketchModel()
+    ctr = m.add_point(0.0, 0.0)
+    circle = m.add_circle(ctr, 2.0)
+    p = m.add_point(2.0, 0.0)
+    m.add_constraint(C.POINT_ON_CIRCLE, p, circle)
+    m.add_constraint(C.RADIUS, circle, value=3.0)
+
+    result = solver.solve(m)
+    assert result.ok
+    dist = math.hypot(m.points[p].u - m.points[ctr].u,
+                      m.points[p].v - m.points[ctr].v)
+    assert abs(dist - 3.0) < 1e-6  # il punto resta sul cerchio allargato
+
+
 def test_drag_endpoint_arco_mantiene_coerenza():
     m = SketchModel()
     ctr = m.add_point(0.0, 0.0)

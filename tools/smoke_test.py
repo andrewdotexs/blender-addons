@@ -421,7 +421,8 @@ def test_sketch_cad_persistenza(module_name):
     assert all(c.name != "Sketches" for c in linked.users_collection), \
         "la mesh estrusa non deve stare in Sketches"
     assert sk_src.name in bpy.data.collections["Sketches"].objects
-    assert sk_src.display_type == 'WIRE'
+    assert sk_src.display_type != 'WIRE', \
+        "lo sketch deve restare shaded (l'area dei profili è l'evidenziazione)"
     assert sk_src.hide_get(), "lo sketch deve nascondersi dopo l'estrusione"
     assert len(sk_src.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
 
@@ -474,6 +475,31 @@ def test_sketch_cad_persistenza(module_name):
     assert src_name not in bpy.data.objects, \
         "lo sketch doveva essere eliminato dal consolida senza keep"
     print("OK: sketch_cad mesh estrusa separata + consolida")
+
+    # Slice 15: snap topologico su cerchio — il punto vincolato segue
+    bpy.ops.sketch_cad.new_sketch()
+    obj7 = bpy.context.view_layer.objects.active
+    model22 = pkg.props.load_model(obj7)
+    ctr7 = model22.add_point(0.0, 0.0)
+    circ7 = model22.add_circle(ctr7, 2.0)
+    pq = model22.add_point(2.0, 0.0)  # sul quadrante destro
+    away = model22.add_point(5.0, 0.0)
+    model22.add_line(pq, away)
+    created = pkg.core.snap.apply_constraints(
+        model22, pq, pkg.core.snap.QUADRANT, [('CIRCLE', circ7)])
+    assert created == 1, "vincolo punto-su-cerchio non creato dallo snap"
+    rad_cid7 = model22.add_constraint(consts.RADIUS, circ7, value=3.0)
+    pkg.props.save_model(model22, obj7)
+    result = pkg.convert.resolve_and_update(obj7)
+    assert result.ok, f"solve punto-su-cerchio fallito: {result.message}"
+    model23 = pkg.props.load_model(obj7)
+    dist = math.hypot(model23.points[pq].u - model23.points[ctr7].u,
+                      model23.points[pq].v - model23.points[ctr7].v)
+    assert abs(dist - 3.0) < 1e-6, "il punto non e rimasto sul cerchio allargato"
+    # le intersezioni del modello vedono linea × cerchio
+    hits = pkg.core.intersect.intersections(model23)
+    assert len(hits) >= 1, "intersezioni linea-cerchio non trovate"
+    print("OK: sketch_cad snap evoluto (punto su cerchio + intersezioni)")
 
 
 FUNCTIONAL_TESTS = {

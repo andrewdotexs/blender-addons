@@ -7,11 +7,50 @@ import gpu
 from mathutils import Vector
 
 from .. import convert, overlay, pick, props
-from ..core import constraints as C
 from ..core import geom, solver
+from ..core import snap as snap_core
 
-SNAP_PX = 12.0   # raggio di aggancio agli endpoint esistenti, in pixel
-GRID_STEP = 0.1  # passo della griglia (snap con Ctrl), in unità modello
+SNAP_PX = 12.0  # raggio di aggancio dello snap, in pixel
+
+
+def _apply_snap_result(op, result):
+    """Copia un pick.SnapResult negli attributi di stato del tool."""
+    if result is None:
+        op.preview_co = None
+        op.snap_pid = None
+        op.snap_kind = None
+        op.snap_targets = None
+    else:
+        op.preview_co = result.co
+        op.snap_pid = result.point_id
+        op.snap_kind = result.kind
+        op.snap_targets = result.targets
+
+
+def _place_snapped_point(op):
+    """Punto per la posizione corrente: riusa il punto agganciato oppure ne
+    crea uno nuovo con i vincoli automatici dello snap."""
+    if op.snap_pid is not None:
+        return op.snap_pid
+    pid = op.model.add_point(*op.preview_co)
+    if op.snap_targets and solver.available():
+        snap_core.apply_constraints(op.model, pid, op.snap_kind, op.snap_targets)
+    return pid
+
+
+def _draw_snap_marker(current, kind):
+    if kind == snap_core.POINT:
+        overlay.draw_points([current], overlay.COL_SNAP, 11.0)
+    elif kind == snap_core.INTERSECTION:
+        overlay.draw_points([current], overlay.COL_SELECTED, 10.0)
+    elif kind in (snap_core.MID, snap_core.ARC_MID, snap_core.QUADRANT):
+        overlay.draw_points([current], overlay.COL_DIM, 9.0)
+    elif kind in (snap_core.EDGE, snap_core.ON_CIRCLE):
+        overlay.draw_points([current], overlay.COL_DIM, 6.5)
+    elif kind == snap_core.GRID:
+        overlay.draw_points([current], overlay.COL_LABEL, 7.0)
+    else:
+        overlay.draw_points([current], overlay.COL_RUBBER, 5.0)
 
 
 class SKETCHCAD_OT_draw_line(bpy.types.Operator):
@@ -39,19 +78,24 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         self.prev_pid = None     # ultimo punto fissato
         self.preview_co = None   # (u, v) sotto il mouse
         self.snap_pid = None     # punto esistente agganciato
-        self.snap_kind = None    # 'POINT' | 'MID' | 'EDGE' | 'GRID' | None
-        self.snap_line = None    # linea dello snap MID/EDGE
+        self.snap_kind = None    # tipo di snap attivo (core.snap)
+        self.snap_targets = None  # entità per i vincoli automatici
         self.lines_added = 0
 
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_preview, (self,), 'WINDOW', 'POST_VIEW')
         context.window_manager.modal_handler_add(self)
         context.window.cursor_modal_set('CROSSHAIR')
-        context.workspace.status_text_set(
-            "Click: aggiungi punto | click sul punto iniziale: chiudi profilo | "
-            "Ctrl: griglia | Click dx / Invio / Esc: termina")
+        self._update_status(context)
         self._update_preview(context, event)
         return {'RUNNING_MODAL'}
+
+    def _update_status(self, context):
+        text = ("Click: aggiungi punto | click sul punto iniziale: chiudi "
+                "profilo | Ctrl: griglia | Click dx / Invio / Esc: termina")
+        if self.snap_kind is not None:
+            text += f"  —  Snap: {snap_core.LABELS[self.snap_kind]}"
+        context.workspace.status_text_set(text)
 
     def modal(self, context, event):
         # Navigazione viewport sempre libera
@@ -74,53 +118,19 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _update_preview(self, context, event):
-        self.preview_co = pick.mouse_to_plane(context, event, self.obj)
-        self.snap_pid = None
-        self.snap_kind = None
-        self.snap_line = None
-        if self.preview_co is not None:
-            self.snap_pid = pick.point_under_mouse(
-                context, event, self.obj, self.model, SNAP_PX)
-            if self.snap_pid is not None:
-                p = self.model.points[self.snap_pid]
-                self.preview_co = (p.u, p.v)
-                self.snap_kind = 'POINT'
-            else:
-                hit = pick.midpoint_under_mouse(
-                    context, event, self.obj, self.model, SNAP_PX)
-                if hit is not None:
-                    self.snap_line, self.preview_co = hit
-                    self.snap_kind = 'MID'
-                else:
-                    hit = pick.line_projection_under_mouse(
-                        context, event, self.obj, self.model, SNAP_PX * 0.75)
-                    if hit is not None:
-                        self.snap_line, self.preview_co = hit
-                        self.snap_kind = 'EDGE'
-                    elif event.ctrl:
-                        self.preview_co = (
-                            round(self.preview_co[0] / GRID_STEP) * GRID_STEP,
-                            round(self.preview_co[1] / GRID_STEP) * GRID_STEP)
-                        self.snap_kind = 'GRID'
+        _apply_snap_result(self, pick.snap_position(
+            context, event, self.obj, self.model,
+            max_px=SNAP_PX, grid=event.ctrl))
+        self._update_status(context)
         context.area.tag_redraw()
 
     def _place_point(self):
         """Fissa un punto; ritorna True se la polilinea va chiusa qui."""
         if self.preview_co is None:
             return False
-        if self.snap_pid is not None:
-            pid = self.snap_pid
-        else:
-            pid = self.model.add_point(*self.preview_co)
-            # lo snap su una linea non è solo magnetismo: il punto nuovo
-            # resta legato alla linea da un vincolo vero
-            if self.snap_line is not None and solver.available():
-                ctype = {'MID': C.MIDPOINT, 'EDGE': C.POINT_ON_LINE}.get(self.snap_kind)
-                if ctype is not None:
-                    try:
-                        self.model.add_constraint(ctype, pid, self.snap_line)
-                    except (KeyError, ValueError):
-                        pass
+        # lo snap non è solo magnetismo: il punto nuovo resta legato alle
+        # entità agganciate (midpoint, intersezione, su linea/cerchio)
+        pid = _place_snapped_point(self)
 
         if self.prev_pid is not None and pid != self.prev_pid:
             before = len(self.model.lines)
@@ -171,17 +181,7 @@ def _draw_preview(op):
         prev = mw @ Vector((p.u, p.v, 0.0))
         overlay.draw_lines([prev, current], overlay.COL_RUBBER, 1.5)
 
-    snap_kind = getattr(op, 'snap_kind', 'POINT' if op.snap_pid else None)
-    if snap_kind == 'POINT':
-        overlay.draw_points([current], overlay.COL_SNAP, 11.0)
-    elif snap_kind == 'MID':
-        overlay.draw_points([current], overlay.COL_DIM, 9.0)
-    elif snap_kind == 'EDGE':
-        overlay.draw_points([current], overlay.COL_DIM, 6.5)
-    elif snap_kind == 'GRID':
-        overlay.draw_points([current], overlay.COL_LABEL, 7.0)
-    else:
-        overlay.draw_points([current], overlay.COL_RUBBER, 5.0)
+    _draw_snap_marker(current, getattr(op, 'snap_kind', None))
 
     gpu.state.depth_test_set('LESS_EQUAL')
     gpu.state.blend_set('NONE')
@@ -210,6 +210,8 @@ class SKETCHCAD_OT_draw_circle(bpy.types.Operator):
         self.center_pid = None
         self.preview_co = None
         self.snap_pid = None
+        self.snap_kind = None
+        self.snap_targets = None
         self.created = 0
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_circle_preview, (self,), 'WINDOW', 'POST_VIEW')
@@ -235,22 +237,27 @@ class SKETCHCAD_OT_draw_circle(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _update_preview(self, context, event):
-        self.preview_co = pick.mouse_to_plane(context, event, self.obj)
-        self.snap_pid = None
-        if self.preview_co is not None and self.center_pid is None:
-            self.snap_pid = pick.point_under_mouse(
-                context, event, self.obj, self.model, SNAP_PX)
-            if self.snap_pid is not None:
-                p = self.model.points[self.snap_pid]
-                self.preview_co = (p.u, p.v)
+        if self.center_pid is None:
+            _apply_snap_result(self, pick.snap_position(
+                context, event, self.obj, self.model,
+                max_px=SNAP_PX, grid=event.ctrl))
+        else:
+            # raggio: magnetismo della posizione, niente riuso/vincoli
+            result = pick.snap_position(
+                context, event, self.obj, self.model,
+                max_px=SNAP_PX, grid=event.ctrl,
+                exclude_points={self.center_pid})
+            self.preview_co = result.co if result is not None else None
+            self.snap_pid = None
+            self.snap_kind = result.kind if result is not None else None
+            self.snap_targets = None
         context.area.tag_redraw()
 
     def _click(self, context):
         if self.preview_co is None:
             return
         if self.center_pid is None:
-            self.center_pid = (self.snap_pid if self.snap_pid is not None
-                               else self.model.add_point(*self.preview_co))
+            self.center_pid = _place_snapped_point(self)
             context.workspace.status_text_set(
                 "Click: raggio | Click dx / Invio / Esc: termina")
             return
@@ -287,8 +294,7 @@ def _draw_circle_preview(op):
     gpu.state.depth_test_set('NONE')
     current = mw @ Vector((op.preview_co[0], op.preview_co[1], 0.0))
     if op.center_pid is None:
-        color = overlay.COL_SNAP if op.snap_pid is not None else overlay.COL_RUBBER
-        overlay.draw_points([current], color, 8.0 if op.snap_pid else 5.0)
+        _draw_snap_marker(current, op.snap_kind)
     else:
         center = op.model.points[op.center_pid]
         radius = math.hypot(op.preview_co[0] - center.u, op.preview_co[1] - center.v)
@@ -302,6 +308,7 @@ def _draw_circle_preview(op):
             overlay.draw_lines(coords, overlay.COL_RUBBER, 1.5)
         overlay.draw_points([mw @ Vector((center.u, center.v, 0.0))],
                             overlay.COL_RUBBER, 6.0)
+        _draw_snap_marker(current, op.snap_kind)
     gpu.state.depth_test_set('LESS_EQUAL')
     gpu.state.blend_set('NONE')
 
@@ -330,6 +337,8 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
         self.start_pid = None
         self.preview_co = None
         self.snap_pid = None
+        self.snap_kind = None
+        self.snap_targets = None
         self.created = 0
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_arc_preview, (self,), 'WINDOW', 'POST_VIEW')
@@ -374,42 +383,39 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _update_preview(self, context, event):
-        self.preview_co = pick.mouse_to_plane(context, event, self.obj)
-        self.snap_pid = None
-        if self.preview_co is None:
-            context.area.tag_redraw()
-            return
         if self.start_pid is None:
-            # centro e start agganciano i punti esistenti
-            self.snap_pid = pick.point_under_mouse(
-                context, event, self.obj, self.model, SNAP_PX)
-            if self.snap_pid is not None:
-                p = self.model.points[self.snap_pid]
-                self.preview_co = (p.u, p.v)
+            exclude = {self.center_pid} if self.center_pid is not None else None
+            _apply_snap_result(self, pick.snap_position(
+                context, event, self.obj, self.model,
+                max_px=SNAP_PX, grid=event.ctrl, exclude_points=exclude))
         else:
             # end: candidato snap valido solo se vicino al cerchio guida
             # (il solver poi impone la coerenza esatta dell'arco)
-            candidate = pick.point_under_mouse(
-                context, event, self.obj, self.model, SNAP_PX)
-            if candidate is not None and solver.available():
-                center = self.model.points[self.center_pid]
-                start = self.model.points[self.start_pid]
-                radius = math.hypot(start.u - center.u, start.v - center.v)
-                p = self.model.points[candidate]
-                if abs(math.hypot(p.u - center.u, p.v - center.v) - radius) <= 0.1 * radius:
-                    self.snap_pid = candidate
-                    self.preview_co = (p.u, p.v)
+            self.preview_co = pick.mouse_to_plane(context, event, self.obj)
+            self.snap_pid = None
+            self.snap_kind = None
+            self.snap_targets = None
+            if self.preview_co is not None:
+                candidate = pick.point_under_mouse(
+                    context, event, self.obj, self.model, SNAP_PX)
+                if candidate is not None and solver.available():
+                    center = self.model.points[self.center_pid]
+                    start = self.model.points[self.start_pid]
+                    radius = math.hypot(start.u - center.u, start.v - center.v)
+                    p = self.model.points[candidate]
+                    if abs(math.hypot(p.u - center.u, p.v - center.v) - radius) <= 0.1 * radius:
+                        self.snap_pid = candidate
+                        self.snap_kind = snap_core.POINT
+                        self.preview_co = (p.u, p.v)
         context.area.tag_redraw()
 
     def _click(self, context, event):
         if self.preview_co is None:
             return
         if self.center_pid is None:
-            self.center_pid = (self.snap_pid if self.snap_pid is not None
-                               else self.model.add_point(*self.preview_co))
+            self.center_pid = _place_snapped_point(self)
         elif self.start_pid is None:
-            pid = (self.snap_pid if self.snap_pid is not None
-                   else self.model.add_point(*self.preview_co))
+            pid = _place_snapped_point(self)
             center = self.model.points[self.center_pid]
             start = self.model.points[pid]
             if pid == self.center_pid or math.hypot(
@@ -480,16 +486,14 @@ def _draw_arc_preview(op):
         return coords
 
     if op.center_pid is None:
-        color = overlay.COL_SNAP if op.snap_pid is not None else overlay.COL_RUBBER
-        overlay.draw_points([current], color, 8.0 if op.snap_pid else 5.0)
+        _draw_snap_marker(current, op.snap_kind)
     else:
         center = op.model.points[op.center_pid]
         center_world = mw @ Vector((center.u, center.v, 0.0))
         overlay.draw_points([center_world], overlay.COL_RUBBER, 6.0)
         if op.start_pid is None:
             overlay.draw_lines([center_world, current], overlay.COL_RUBBER, 1.0)
-            color = overlay.COL_SNAP if op.snap_pid is not None else overlay.COL_RUBBER
-            overlay.draw_points([current], color, 8.0 if op.snap_pid else 5.0)
+            _draw_snap_marker(current, op.snap_kind)
         else:
             start = op.model.points[op.start_pid]
             radius = math.hypot(start.u - center.u, start.v - center.v)
@@ -503,9 +507,8 @@ def _draw_arc_preview(op):
             arc_pts = geom.arc_points((center.u, center.v),
                                       (start.u, start.v), end_co)
             overlay.draw_lines(world_polyline(arc_pts), overlay.COL_RUBBER, 2.0)
-            color = overlay.COL_SNAP if op.snap_pid is not None else overlay.COL_RUBBER
             end_world = mw @ Vector((end_co[0], end_co[1], 0.0))
-            overlay.draw_points([end_world], color, 8.0 if op.snap_pid else 5.0)
+            _draw_snap_marker(end_world, op.snap_kind)
     gpu.state.depth_test_set('LESS_EQUAL')
     gpu.state.blend_set('NONE')
 

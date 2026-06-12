@@ -14,6 +14,11 @@
 - ✅ **Risolto (Slice 10)** — Quando disegno una linea partendo dal punto medio di un segmento e poi successivamento muovo il vertice, questo non resta agganciato e si muove liberamente.
   → *stesso fix: il vincolo "Punto medio" tiene il punto al suo posto durante il drag*
 
+- Quando creo un profilo chiuso nello sketch e poi lo estrudo, tornando allo scketch non è più evidenziata l'area del profilo chiuso
+![bug003](..\static\images\bug003.png)
+
+- Quando disegno un segmento e poi nedisegno un altro partendo dal punto medio di quello precedente
+
 ## Migliorie (priorità media)
 
 - ✅ **Risolto (Slice 10)** — Aggiungere lo snap dei vertici anche quando si spostano tramite la funzione "Muovi punto"
@@ -25,6 +30,8 @@
 - ⏳ Aggiungere le curve come elemento nativo dello sketch
   → *slice dedicato da pianificare: py-slvs supporta le cubiche Bezier (addCubic + tangenze), ma tocca entità, profili, trim e tool*
 
+- Ingrandire il font delle dimensioni
+
 ## Nuove funzionalità (**prima di implementarle ragioniamo assieme**) (priorità bassa)
 
 - ✅ **Risolto (Slice 11 + 12)** — Aggiungere la gestione parametrica con la possibilità di assegnare lo stesso parametro a più dimensioni della geometria
@@ -32,3 +39,9 @@
 
 - ✅ **Risolto (Slice 13)** — Implementare la conversione da scketch a mesh di Blender nativa. Le modifiche fatte sullo sketch dovranno riflettersi sulla mesh nativa. Tutte le operazioni di modifica eseguite sulla mesh nativa, dovranno poter essere modificate (nei loro parametri) e/o cancellate (ritornando alla situazione pre-modifica)
   → *"Crea mesh collegata": oggetto mesh che segue lo sketch in tempo reale (modifiche sketch → riflesse); le operazioni sulla mesh = modificatori Blender (parametrici e cancellabili by design). "Consolida": bake esplicito a mesh pura per l'edit mode libero. Nota concordata: le modifiche manuali in edit mode non sono riparametrizzabili (limite di Blender, non aggirabile) — per quelle si consolida prima*
+
+- Implemetare snap evoluto: per esempio snap su lati e vertici quando si effettua un nuovo sketch su una faccia di un solito esistente (parliamone)
+
+- Possibilità di disegnare linee ausiliarie, che non fanno parte della geometria, devono servire solo come guide o punti di snap per agganciare / allineare altre parti dello sketch o allineare più geometri nello stesso sketch 
+
+- Parliamo di altre funzionalità utili di un CAD che è possibile e vale la pena implementare in questo adddon

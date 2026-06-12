@@ -4,6 +4,7 @@ import bpy
 
 from .. import convert, pick, props
 from ..core import constraints as C
+from ..core import snap as snap_core
 from ..core import solver, trim
 
 
@@ -243,47 +244,58 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
         return {'RUNNING_MODAL'}
 
     def _apply_snap(self, context, event, target):
-        """Magnetismo verso punti e midpoint; ricorda il bersaglio per il
-        vincolo da creare al rilascio."""
+        """Magnetismo CAD completo; ricorda il bersaglio per i vincoli
+        da creare al rilascio."""
         self.snap_target = None
         model = props.load_model(self.obj)
-        pid = pick.point_under_mouse(
-            context, event, self.obj, model, exclude={self.dragging_pid})
-        if pid is not None:
-            self.snap_target = ('POINT', pid)
-            p = model.points[pid]
-            return (p.u, p.v)
-        # i midpoint delle linee incidenti al punto trascinato si muovono
-        # con lui: agganciarli sarebbe instabile
+        # le entità incidenti al punto trascinato si muovono con lui:
+        # agganciarle sarebbe instabile
         incident = {line.id for line in model.lines.values()
                     if self.dragging_pid in (line.a, line.b)}
-        hit = pick.midpoint_under_mouse(
-            context, event, self.obj, model, exclude=incident)
-        if hit is not None:
-            line_id, mid = hit
-            self.snap_target = ('MID', line_id)
-            return mid
-        return target
+        incident |= {c.id for c in model.circles.values()
+                     if self.dragging_pid == c.center}
+        incident |= {a.id for a in model.arcs.values()
+                     if self.dragging_pid in (a.center, a.start, a.end)}
+        result = pick.snap_position(
+            context, event, self.obj, model,
+            exclude_points={self.dragging_pid}, exclude_entities=incident,
+            grid=event.ctrl)
+        if result is None or result.kind is None:
+            return target
+        if result.kind == snap_core.POINT:
+            self.snap_target = (snap_core.POINT, result.point_id)
+        elif result.targets:
+            self.snap_target = (result.kind, result.targets)
+        return result.co
 
     def _commit_snap_constraint(self, context):
-        """Rilascio su uno snap: aggancio con un vincolo vero (stile CAD)."""
+        """Rilascio su uno snap: aggancio con vincoli veri (stile CAD)."""
         if self.snap_target is None or not self.moved or not solver.available():
             return
-        kind, other = self.snap_target
-        ctype = C.COINCIDENT if kind == 'POINT' else C.MIDPOINT
+        kind, payload = self.snap_target
         model = props.load_model(self.obj)
-        try:
-            cid = model.add_constraint(ctype, self.dragging_pid, other)
-        except (KeyError, ValueError):
+        before = set(model.constraints)
+        if kind == snap_core.POINT:
+            try:
+                model.add_constraint(C.COINCIDENT, self.dragging_pid, payload)
+            except (KeyError, ValueError):
+                return
+            label = C.LABELS[C.COINCIDENT]
+        else:
+            snap_core.apply_constraints(model, self.dragging_pid, kind, payload)
+            label = snap_core.LABELS.get(kind, kind)
+        new_cids = set(model.constraints) - before
+        if not new_cids:
             return
         props.save_model(model, self.obj)
         result = convert.resolve_and_update(self.obj)
         if not result.ok:
-            model.remove_constraint(cid)
+            for cid in new_cids:
+                model.remove_constraint(cid)
             props.save_model(model, self.obj)
             self.report({'WARNING'}, f"Aggancio rifiutato: {result.message}")
             return
-        self.report({'INFO'}, f"Vincolo aggiunto: {C.LABELS[ctype]}")
+        self.report({'INFO'}, f"Aggancio: {label} ({len(new_cids)} vincoli)")
 
     def _move_to(self, context, target):
         """Porta il punto trascinato verso target rispettando i vincoli.

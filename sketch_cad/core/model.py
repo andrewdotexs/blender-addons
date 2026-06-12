@@ -9,8 +9,8 @@ from dataclasses import dataclass
 
 from . import expr
 from .constraints import (CIRCULAR_TYPES, COINCIDENT, LINE_LINE_TYPES,
-                          POINT_LINE_TYPES, POINT_POINT_TYPES, TYPES,
-                          Constraint)
+                          POINT_CIRCULAR_TYPES, POINT_LINE_TYPES,
+                          POINT_POINT_TYPES, TYPES, Constraint)
 
 
 @dataclass
@@ -144,6 +144,20 @@ class SketchModel:
             if a in (line.a, line.b):
                 raise ValueError(
                     f"{ctype}: il punto non può essere un estremo della linea stessa")
+        elif ctype in POINT_CIRCULAR_TYPES:
+            if a not in self.points:
+                raise KeyError(f"Punto inesistente: {a}")
+            if b in self.circles:
+                if a == self.circles[b].center:
+                    raise ValueError(
+                        f"{ctype}: il centro non può stare sul proprio cerchio")
+            elif b in self.arcs:
+                arc = self.arcs[b]
+                if a in (arc.center, arc.start, arc.end):
+                    raise ValueError(
+                        f"{ctype}: il punto appartiene già all'arco")
+            else:
+                raise KeyError(f"Cerchio o arco inesistente: {b}")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -263,6 +277,10 @@ class SketchModel:
                     doomed_constraints.add(c.id)
             elif c.type in POINT_LINE_TYPES:
                 if c.a not in self.points or c.b not in self.lines:
+                    doomed_constraints.add(c.id)
+            elif c.type in POINT_CIRCULAR_TYPES:
+                if c.a not in self.points or (c.b not in self.circles
+                                              and c.b not in self.arcs):
                     doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)

@@ -17,7 +17,8 @@ def _move_to_sketches(context, obj):
     for other in list(obj.users_collection):
         other.objects.unlink(obj)
     coll.objects.link(obj)
-    obj.display_type = 'WIRE'
+    # niente WIRE: la mesh-profilo shaded è l'evidenziazione dei
+    # profili chiusi quando si riapre lo sketch
     obj.hide_render = True
 
 
@@ -173,6 +174,7 @@ class SKETCHCAD_OT_edit_linked_sketch(bpy.types.Operator):
             self.report({'ERROR'},
                         "Lo sketch non è nel view layer: riattiva la collection Sketches")
             return {'CANCELLED'}
+        source.display_type = 'TEXTURED'  # ripara gli sketch WIRE dei file vecchi
         _activate(context, source)
         for linked in convert.linked_meshes_of(context, source):
             _set_hidden(linked, True)
