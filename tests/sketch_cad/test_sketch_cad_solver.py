@@ -216,6 +216,25 @@ def test_point_on_line_resta_sulla_retta():
     assert abs(cross) < 1e-6  # il punto giace sulla retta della linea
 
 
+def test_fixed_ignora_il_drag():
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(4.0, 0.0)
+    m.add_line(a, b)
+    m.add_constraint(C.FIXED, a)
+
+    result = solver.solve(m, dragged={a: (10.0, 10.0)})
+    assert result.ok
+    assert abs(m.points[a].u) < 1e-9 and abs(m.points[a].v) < 1e-9, \
+        "il punto bloccato non deve seguire il drag"
+
+    # il drag dell'altro estremo funziona normalmente
+    result = solver.solve(m, dragged={b: (6.0, 2.0)})
+    assert result.ok
+    assert abs(m.points[b].u - 6.0) < 1e-6
+    assert abs(m.points[a].u) < 1e-9  # il bloccato resta fermo
+
+
 def test_point_on_circle_segue_il_cerchio():
     m = SketchModel()
     ctr = m.add_point(0.0, 0.0)

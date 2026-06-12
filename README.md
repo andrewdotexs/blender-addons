@@ -75,6 +75,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 14** — modello "sketch sempre 2D": l'estrusione crea direttamente la mesh separata e collegata (lo sketch non ospita mai il solido — niente modificatori sullo sketch); "Mesh collegata" assorbita da "Estrudi profilo"; Profondità visibile da entrambi i pannelli; i file pre-0.14 migrano al primo Estrudi; Taglia/Unisci rimossi — per le booleane si usa il modificatore Boolean nativo di Blender sulla mesh estrusa (parametrico by design)
 - [x] **Slice 15** — snap evoluto: intersezioni (con doppio vincolo "punto su…": il punto resta all'incrocio), quadranti e metà arco, proiezione su cerchio (vincolo Punto su cerchio), snap unificato in tutti i tool e in Muovi punto, etichetta del tipo di snap nello status bar
 - [x] **Slice 16** — curve di Bézier: tool a 4 click (inizio, fine, maniglie) con guide, profili misti linea/arco/curva estrudibili, drag dei punti di controllo, vincolo Tangente (curva-linea e arco-linea nel punto condiviso); trim sulle curve fuori scope
+- [x] **Slice 17** — proietta geometria (stile Fusion): click su lati/vertici di mesh 3D → entità nello sketch bloccate col nuovo vincolo "Bloccato" (punti viola, immuni al drag): riferimenti per snap, vincoli e quote verso i solidi esistenti
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,

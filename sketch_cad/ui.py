@@ -64,6 +64,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         row.operator("sketch_cad.draw_cubic", text="Curva", icon='IPO_BEZIER')
         box.operator("sketch_cad.move_point", icon='EMPTY_ARROWS')
         box.operator("sketch_cad.trim", icon='UNLINKED')
+        box.operator("sketch_cad.project_geometry", icon='MOD_SHRINKWRAP')
 
         n_selected = (sum(1 for p in data.points if p.selected)
                       + sum(1 for l in data.lines if l.selected)

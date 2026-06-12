@@ -27,6 +27,7 @@ COL_RUBBER = (0.35, 0.7, 1.0, 0.9)
 COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
 COL_DIM = (0.45, 0.75, 1.0, 0.95)  # quote: linee e testo
+COL_FIXED = (0.75, 0.45, 1.0, 1.0)  # punti bloccati (geometria proiettata)
 FONT_SIZE = 16.0  # dimensione del testo di quote e glifi vincolo
 
 # glifi ASCII-safe (niente simboli unicode: dipendono dal font UI)
@@ -135,10 +136,16 @@ def _draw_sketches():
             draw_lines(line_coords_selected, COL_SELECTED, 3.0)
 
         if is_active and world_points:
-            normal_pts = [world_points[p.id] for p in data.points if not p.selected]
+            fixed_ids = {c.a for c in data.constraints if c.type == C.FIXED}
+            normal_pts = [world_points[p.id] for p in data.points
+                          if not p.selected and p.id not in fixed_ids]
+            fixed_pts = [world_points[p.id] for p in data.points
+                         if not p.selected and p.id in fixed_ids]
             selected_pts = [world_points[p.id] for p in data.points if p.selected]
             if normal_pts:
                 draw_points(normal_pts, COL_POINT, 6.0)
+            if fixed_pts:
+                draw_points(fixed_pts, COL_FIXED, 7.0)
             if selected_pts:
                 draw_points(selected_pts, COL_SELECTED, 9.0)
 

@@ -18,8 +18,7 @@
 ![bug003](..\static\images\bug003.png)
   → *lo sketch non passa più a wireframe dopo l'estrusione: l'area shaded dei profili resta visibile (e "Modifica sketch" ripara gli sketch dei file vecchi)*
 
-- ❓ **Da chiarire** — Quando disegno un segmento e poi nedisegno un altro partendo dal punto medio di quello precedente
-  → *la frase sembra incompleta: cosa succede di sbagliato? (con lo Slice 10/15 il punto medio crea il vincolo e resta agganciato — se vedi ancora un problema, descrivi il sintomo o allega uno screenshot)*
+- 🔜 **Diventa la feature "Dividi" (punto 3 qui sotto)** — Disegnando B dal punto medio di A, il segmento A NON si divide in A' e A'': il punto medio è un punto *vincolato sopra* A, che resta un'unica entità (è ciò che mantiene la parametricità). Per questo "il punto medio di A'" non esiste. Soluzione: operatore esplicito **Dividi** (lo Split/Break dei CAD) — vedi sotto.
 
 ## Migliorie (priorità media)
 
@@ -43,8 +42,22 @@
 - ✅ **Risolto (Slice 13)** — Implementare la conversione da scketch a mesh di Blender nativa. Le modifiche fatte sullo sketch dovranno riflettersi sulla mesh nativa. Tutte le operazioni di modifica eseguite sulla mesh nativa, dovranno poter essere modificate (nei loro parametri) e/o cancellate (ritornando alla situazione pre-modifica)
   → *"Crea mesh collegata": oggetto mesh che segue lo sketch in tempo reale (modifiche sketch → riflesse); le operazioni sulla mesh = modificatori Blender (parametrici e cancellabili by design). "Consolida": bake esplicito a mesh pura per l'edit mode libero. Nota concordata: le modifiche manuali in edit mode non sono riparametrizzabili (limite di Blender, non aggirabile) — per quelle si consolida prima*
 
-- Implemetare snap evoluto: per esempio snap su lati e vertici quando si effettua un nuovo sketch su una faccia di un solito esistente (parliamone)
+### Piano concordato (2026-06-12) — in ordine di lavoro
 
-- Possibilità di disegnare linee ausiliarie, che non fanno parte della geometria, devono servire solo come guide o punti di snap per agganciare / allineare altre parti dello sketch o allineare più geometri nello stesso sketch 
+1. ✅ **Risolto (Slice 17)** — **Proietta geometria (stile Fusion "project geometry")**
+   Operatore "Proietta": click su un lato o un vertice di una mesh 3D esistente (es. il solido sotto uno sketch-su-faccia) → l'elemento viene proiettato sul piano dello sketch e diventa una *entità vera* dello sketch (linea/punto), **bloccata** con un nuovo vincolo "Bloccato" (il riferimento non si muove). Da lì: snap, vincoli e quote verso il solido esistente.
+   → *implementato: tool modale con priorità vertice > lato, merge dei punti condivisi (lati adiacenti riusano il vertice), punti bloccati in viola e immuni al drag*
 
-- Parliamo di altre funzionalità utili di un CAD che è possibile e vale la pena implementare in questo adddon
+2. **Linee di costruzione**
+   Flag `construction` sulle entità: disegnate tratteggiate/colorate diverse, **escluse dai profili** (niente estrusione) ma piene partecipanti a snap e vincoli. Toggle nel tool di disegno o nel pannello per convertire entità esistenti.
+
+3. **Dividi (Split/Break)**
+   Operatore esplicito che spezza una linea (o un arco) nel punto cliccato, creando due entità reali con un punto condiviso — risolve il caso "voglio il punto medio di metà segmento": prima dividi A in A′/A″, poi i loro punti medi esistono. (La matematica c'è già nel trim: è un taglio senza rimozione. I vincoli sull'entità divisa vengono rimossi, come nel trim.)
+
+4. **Altre funzionalità CAD da valutare** (punti separati, da prioritizzare assieme):
+   - **Fillet/chamfer 2D** — raccordo automatico tra due linee che condividono un estremo: arco tangente + accorciamento; abbiamo già archi e tangenze
+   - **Offset di profilo** — il profilo parallelo a distanza d (interno/esterno)
+   - **Simmetria/mirror** — vincolo symmetric di SolveSpace rispetto a una linea
+   - **Pattern lineari/circolari** — ripetizione di entità con passo/conteggio parametrico
+   - **Export DXF** — esportazione 2D dello sketch per officina/laser
+   - **Revolve** — solido di rivoluzione attorno a un asse, in alternativa all'estrusione (node group analogo)

@@ -538,6 +538,51 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(cross) < 1e-6, "tangenza non applicata (maniglia non allineata)"
     print("OK: sketch_cad curve di Bézier + tangenza")
 
+    # Slice 17: proietta geometria — un lato del cubo diventa linea bloccata
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    cube2 = bpy.context.view_layer.objects.active
+    matrix = pkg.ops.sketch.sketch_matrix_for_face(
+        Vector((0.0, 0.0, 1.0)), Vector((0.0, 0.0, 1.0)))
+    bpy.ops.sketch_cad.new_sketch()
+    sk_proj = bpy.context.view_layer.objects.active
+    sk_proj.matrix_world = matrix
+    sk_proj.sketch_cad.target_object = cube2
+
+    model27 = pkg.props.load_model(sk_proj)
+    # lato della faccia top del cubo: da (-1,-1,1) a (1,-1,1) in world
+    pkg.ops.project.project_world_segment(
+        sk_proj, model27, (-1.0, -1.0, 1.0), (1.0, -1.0, 1.0))
+    pkg.props.save_model(model27, sk_proj)
+    result = pkg.convert.resolve_and_update(sk_proj)
+    assert result.ok, f"solve con geometria proiettata fallito: {result.message}"
+
+    model28 = pkg.props.load_model(sk_proj)
+    assert len(model28.lines) == 1, "linea proiettata mancante"
+    fixed = [c for c in model28.constraints.values()
+             if c.type == consts.FIXED]
+    assert len(fixed) == 2, "i punti proiettati devono essere bloccati"
+    line27 = next(iter(model28.lines.values()))
+    pa27 = model28.points[line27.a]
+    pb27 = model28.points[line27.b]
+    # nello spazio sketch (robusto al twist della matrice attorno alla
+    # normale): lato parallelo, a distanza 1 dal centro, lungo 2
+    assert abs(pa27.v - pb27.v) < 1e-6, "lato proiettato non parallelo"
+    assert abs(abs(pa27.v) - 1.0) < 1e-6, "quota del lato proiettato errata"
+    length27 = math.hypot(pb27.u - pa27.u, pb27.v - pa27.v)
+    assert abs(length27 - 2.0) < 1e-6, "lunghezza del lato proiettato errata"
+    before27 = (pa27.u, pa27.v)
+
+    # il drag di un punto bloccato non lo muove
+    result = pkg.convert.resolve_and_update(
+        sk_proj, dragged={line27.a: (5.0, 5.0)})
+    assert result.ok
+    model29 = pkg.props.load_model(sk_proj)
+    after27 = (model29.points[line27.a].u, model29.points[line27.a].v)
+    assert (abs(after27[0] - before27[0]) < 1e-6
+            and abs(after27[1] - before27[1]) < 1e-6), \
+        "il punto proiettato (bloccato) non deve muoversi"
+    print("OK: sketch_cad proietta geometria (riferimenti bloccati)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

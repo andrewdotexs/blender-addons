@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from . import expr
 from .constraints import (CIRCULAR_TYPES, COINCIDENT, CURVE_LINE_TYPES,
                           LINE_LINE_TYPES, POINT_CIRCULAR_TYPES,
-                          POINT_LINE_TYPES, POINT_POINT_TYPES, TYPES,
-                          Constraint)
+                          POINT_LINE_TYPES, POINT_POINT_TYPES, POINT_TYPES,
+                          TYPES, Constraint)
 
 
 @dataclass
@@ -195,6 +195,9 @@ class SketchModel:
             if not shared:
                 raise ValueError(
                     "Tangente: la curva e la linea devono condividere un estremo")
+        elif ctype in POINT_TYPES:
+            if a not in self.points:
+                raise KeyError(f"Punto inesistente: {a}")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -332,6 +335,9 @@ class SketchModel:
             elif c.type in CURVE_LINE_TYPES:
                 if (c.a not in self.arcs and c.a not in self.cubics) \
                         or c.b not in self.lines:
+                    doomed_constraints.add(c.id)
+            elif c.type in POINT_TYPES:
+                if c.a not in self.points:
                     doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)

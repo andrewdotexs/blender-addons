@@ -64,11 +64,18 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
         _GROUP_FIXED,
     )
 
+    fixed_points = {c.a for c in model.constraints.values()
+                    if c.type == C.FIXED}
     point_handles: dict[int, int] = {}
     for p in model.points.values():
-        u, v = dragged.get(p.id, (p.u, p.v))
+        if p.id in fixed_points:
+            u, v = p.u, p.v  # i punti bloccati ignorano il drag
+        else:
+            u, v = dragged.get(p.id, (p.u, p.v))
         point_handles[p.id] = system.addPoint2dV(workplane, u, v, _GROUP_SKETCH)
     for pid in dragged:
+        if pid in fixed_points:
+            continue  # l'ancoraggio lo mette già il vincolo FIXED
         handle = point_handles.get(pid)
         if handle is not None:
             system.addWhereDragged(handle, workplane, _GROUP_SKETCH)
@@ -150,6 +157,11 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
 def _add_constraint(system, workplane, model, point_handles, line_handles,
                     circular_handles, cubic_handles, c) -> int:
     """Traduce un nostro vincolo in un vincolo SolveSpace, ritorna l'handle."""
+    if c.type == C.FIXED:
+        # ancora il punto alla sua posizione corrente (lock)
+        return system.addWhereDragged(
+            point_handles[c.a], workplane, _GROUP_SKETCH)
+
     if c.type == C.COINCIDENT:
         return system.addPointsCoincident(
             point_handles[c.a], point_handles[c.b], workplane, _GROUP_SKETCH)
