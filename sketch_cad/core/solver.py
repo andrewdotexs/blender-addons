@@ -79,7 +79,7 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
         if c.type in C.LINE_LINE_TYPES:
             needed_lines.add(c.a)
             needed_lines.add(c.b)
-        elif c.type in C.POINT_LINE_TYPES:
+        elif c.type in (C.POINT_LINE_TYPES | C.CURVE_LINE_TYPES):
             needed_lines.add(c.b)
     line_handles: dict[int, int] = {}
     for lid in needed_lines:
@@ -114,11 +114,23 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
             circular_handles[cid] = system.addCircle(
                 point_handles[circle.center], normal2d, dist, _GROUP_SKETCH)
 
+    # curve di Bézier: entity solo se riferite da una tangenza
+    needed_cubics = {
+        c.a for c in model.constraints.values()
+        if c.type in C.CURVE_LINE_TYPES and c.a in model.cubics
+    }
+    cubic_handles: dict[int, int] = {}
+    for qid in needed_cubics:
+        cubic = model.cubics[qid]
+        cubic_handles[qid] = system.addCubic(
+            workplane, point_handles[cubic.p1], point_handles[cubic.c1],
+            point_handles[cubic.c2], point_handles[cubic.p2], _GROUP_SKETCH)
+
     constraint_ids: dict[int, int] = {}  # handle slvs -> id vincolo nostro
     for c in model.constraints.values():
         handle = _add_constraint(
             system, workplane, model, point_handles, line_handles,
-            circular_handles, c)
+            circular_handles, cubic_handles, c)
         constraint_ids[handle] = c.id
 
     code = system.solve(_GROUP_SKETCH, True)
@@ -136,7 +148,7 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
 
 
 def _add_constraint(system, workplane, model, point_handles, line_handles,
-                    circular_handles, c) -> int:
+                    circular_handles, cubic_handles, c) -> int:
     """Traduce un nostro vincolo in un vincolo SolveSpace, ritorna l'handle."""
     if c.type == C.COINCIDENT:
         return system.addPointsCoincident(
@@ -155,6 +167,19 @@ def _add_constraint(system, workplane, model, point_handles, line_handles,
     if c.type == C.POINT_ON_CIRCLE:
         return system.addPointOnCircle(
             point_handles[c.a], circular_handles[c.b], _GROUP_SKETCH)
+
+    if c.type == C.TANGENT:
+        line = model.lines[c.b]
+        line_handle = line_handles[c.b]
+        if c.a in model.arcs:
+            arc = model.arcs[c.a]
+            at_end = arc.end in (line.a, line.b)
+            return system.addArcLineTangent(
+                at_end, circular_handles[c.a], line_handle, _GROUP_SKETCH)
+        cubic = model.cubics[c.a]
+        at_end = cubic.p2 in (line.a, line.b)
+        return system.addCubicLineTangent(
+            at_end, cubic_handles[c.a], line_handle, workplane, _GROUP_SKETCH)
 
     if c.type in C.LINE_LINE_TYPES:
         la, lb = line_handles[c.a], line_handles[c.b]

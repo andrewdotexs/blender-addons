@@ -12,7 +12,7 @@ import bpy
 
 from .core import expr
 from .core.constraints import ANGLE, DISTANCE, RADIUS, Constraint
-from .core.model import Arc, Circle, Line, Point, SketchModel
+from .core.model import Arc, Circle, Cubic, Line, Point, SketchModel
 
 # True mentre scriviamo noi stessi nelle collection (save_model, refresh
 # dei parametri): gli update callback non devono reagire.
@@ -129,6 +129,15 @@ class SketchArcProp(bpy.types.PropertyGroup):
     selected: bpy.props.BoolProperty(default=False)
 
 
+class SketchCubicProp(bpy.types.PropertyGroup):
+    id: bpy.props.IntProperty()
+    p1: bpy.props.IntProperty()
+    c1: bpy.props.IntProperty()
+    c2: bpy.props.IntProperty()
+    p2: bpy.props.IntProperty()
+    selected: bpy.props.BoolProperty(default=False)
+
+
 class SketchConstraintProp(bpy.types.PropertyGroup):
     id: bpy.props.IntProperty()
     type: bpy.props.StringProperty()
@@ -155,6 +164,7 @@ class SketchCadObjectData(bpy.types.PropertyGroup):
     lines: bpy.props.CollectionProperty(type=SketchLineProp)
     circles: bpy.props.CollectionProperty(type=SketchCircleProp)
     arcs: bpy.props.CollectionProperty(type=SketchArcProp)
+    cubics: bpy.props.CollectionProperty(type=SketchCubicProp)
     constraints: bpy.props.CollectionProperty(type=SketchConstraintProp)
 
 
@@ -177,6 +187,11 @@ def load_model(obj) -> SketchModel:
         model.arcs[arc.id] = Arc(arc.id, arc.center, arc.start, arc.end)
         if arc.selected:
             model.selection.add(arc.id)
+    for cubic in data.cubics:
+        model.cubics[cubic.id] = Cubic(cubic.id, cubic.p1, cubic.c1,
+                                       cubic.c2, cubic.p2)
+        if cubic.selected:
+            model.selection.add(cubic.id)
     for c in data.constraints:
         value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
         model.constraints[c.id] = Constraint(
@@ -192,6 +207,7 @@ def save_model(model: SketchModel, obj) -> None:
         data.lines.clear()
         data.circles.clear()
         data.arcs.clear()
+        data.cubics.clear()
         data.constraints.clear()
         for p in model.points.values():
             item = data.points.add()
@@ -217,6 +233,14 @@ def save_model(model: SketchModel, obj) -> None:
             item.start = arc.start
             item.end = arc.end
             item.selected = arc.id in model.selection
+        for cubic in model.cubics.values():
+            item = data.cubics.add()
+            item.id = cubic.id
+            item.p1 = cubic.p1
+            item.c1 = cubic.c1
+            item.c2 = cubic.c2
+            item.p2 = cubic.p2
+            item.selected = cubic.id in model.selection
         for c in model.constraints.values():
             item = data.constraints.add()
             item.id = c.id
@@ -237,6 +261,7 @@ _classes = (
     SketchLineProp,
     SketchCircleProp,
     SketchArcProp,
+    SketchCubicProp,
     SketchConstraintProp,
     SketchCadObjectData,
     SketchParamProp,

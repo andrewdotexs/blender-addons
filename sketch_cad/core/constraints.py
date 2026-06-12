@@ -18,6 +18,7 @@ RADIUS = 'RADIUS'
 MIDPOINT = 'MIDPOINT'
 POINT_ON_LINE = 'POINT_ON_LINE'
 POINT_ON_CIRCLE = 'POINT_ON_CIRCLE'
+TANGENT = 'TANGENT'
 
 # Classificazione per arità/entità riferite: guida validazione, solver e UI.
 POINT_POINT_TYPES = frozenset({COINCIDENT})          # a, b = punti
@@ -26,9 +27,10 @@ LINE_LINE_TYPES = frozenset({PARALLEL, PERPENDICULAR, EQUAL_LENGTH, ANGLE})  # a
 CIRCULAR_TYPES = frozenset({RADIUS})                 # a = cerchio o arco
 POINT_LINE_TYPES = frozenset({MIDPOINT, POINT_ON_LINE})  # a = punto, b = linea
 POINT_CIRCULAR_TYPES = frozenset({POINT_ON_CIRCLE})      # a = punto, b = cerchio/arco
+CURVE_LINE_TYPES = frozenset({TANGENT})                  # a = arco/curva, b = linea
 
 TYPES = (POINT_POINT_TYPES | LINE_TYPES | LINE_LINE_TYPES | CIRCULAR_TYPES
-         | POINT_LINE_TYPES | POINT_CIRCULAR_TYPES)
+         | POINT_LINE_TYPES | POINT_CIRCULAR_TYPES | CURVE_LINE_TYPES)
 
 # vincoli con un valore numerico (quotabili e legabili a un parametro)
 VALUED_TYPES = frozenset({DISTANCE, ANGLE, RADIUS})
@@ -46,6 +48,7 @@ LABELS = {
     MIDPOINT: "Punto medio",
     POINT_ON_LINE: "Punto su linea",
     POINT_ON_CIRCLE: "Punto su cerchio",
+    TANGENT: "Tangente",
 }
 
 

@@ -8,9 +8,10 @@ la serializzazione nei PropertyGroup di Blender e, in futuro, verso il solver.
 from dataclasses import dataclass
 
 from . import expr
-from .constraints import (CIRCULAR_TYPES, COINCIDENT, LINE_LINE_TYPES,
-                          POINT_CIRCULAR_TYPES, POINT_LINE_TYPES,
-                          POINT_POINT_TYPES, TYPES, Constraint)
+from .constraints import (CIRCULAR_TYPES, COINCIDENT, CURVE_LINE_TYPES,
+                          LINE_LINE_TYPES, POINT_CIRCULAR_TYPES,
+                          POINT_LINE_TYPES, POINT_POINT_TYPES, TYPES,
+                          Constraint)
 
 
 @dataclass
@@ -42,6 +43,15 @@ class Arc:
     end: int     # id punto finale (percorso CCW da start a end)
 
 
+@dataclass
+class Cubic:
+    id: int
+    p1: int  # ancora iniziale
+    c1: int  # maniglia di p1
+    c2: int  # maniglia di p2
+    p2: int  # ancora finale
+
+
 class SketchModel:
     """Contenitore runtime delle entità di uno sketch."""
 
@@ -50,6 +60,7 @@ class SketchModel:
         self.lines: dict[int, Line] = {}
         self.circles: dict[int, Circle] = {}
         self.arcs: dict[int, Arc] = {}
+        self.cubics: dict[int, Cubic] = {}
         self.constraints: dict[int, Constraint] = {}
         self.selection: set[int] = set()  # id delle entità selezionate
         self.next_id: int = 1
@@ -111,6 +122,17 @@ class SketchModel:
         self.arcs[aid] = Arc(aid, center, start, end)
         return aid
 
+    def add_cubic(self, p1: int, c1: int, c2: int, p2: int) -> int:
+        """Aggiunge una curva di Bézier (ancore p1/p2, maniglie c1/c2)."""
+        for pid in (p1, c1, c2, p2):
+            if pid not in self.points:
+                raise KeyError(f"Punto inesistente: {pid}")
+        if p1 == p2:
+            raise ValueError("La curva richiede ancore distinte")
+        cid = self._new_id()
+        self.cubics[cid] = Cubic(cid, p1, c1, c2, p2)
+        return cid
+
     def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
         """Aggiunge un vincolo e ne ritorna l'id.
 
@@ -158,6 +180,21 @@ class SketchModel:
                         f"{ctype}: il punto appartiene già all'arco")
             else:
                 raise KeyError(f"Cerchio o arco inesistente: {b}")
+        elif ctype in CURVE_LINE_TYPES:
+            if b not in self.lines:
+                raise KeyError(f"Linea inesistente: {b}")
+            line = self.lines[b]
+            if a in self.arcs:
+                arc = self.arcs[a]
+                shared = {arc.start, arc.end} & {line.a, line.b}
+            elif a in self.cubics:
+                cubic = self.cubics[a]
+                shared = {cubic.p1, cubic.p2} & {line.a, line.b}
+            else:
+                raise KeyError(f"Arco o curva inesistente: {a}")
+            if not shared:
+                raise ValueError(
+                    "Tangente: la curva e la linea devono condividere un estremo")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
@@ -229,6 +266,7 @@ class SketchModel:
         doomed_lines = {i for i in ids if i in self.lines}
         doomed_circles = {i for i in ids if i in self.circles}
         doomed_arcs = {i for i in ids if i in self.arcs}
+        doomed_cubics = {i for i in ids if i in self.cubics}
         doomed_lines |= {
             line.id for line in self.lines.values()
             if line.a in doomed_points or line.b in doomed_points
@@ -241,6 +279,10 @@ class SketchModel:
             if a.center in doomed_points or a.start in doomed_points
             or a.end in doomed_points
         }
+        doomed_cubics |= {
+            q.id for q in self.cubics.values()
+            if doomed_points & {q.p1, q.c1, q.c2, q.p2}
+        }
 
         orphan_candidates: set[int] = set()
         for lid in doomed_lines:
@@ -251,6 +293,9 @@ class SketchModel:
         for aid in doomed_arcs:
             arc = self.arcs.pop(aid)
             orphan_candidates.update((arc.center, arc.start, arc.end))
+        for qid in doomed_cubics:
+            cubic = self.cubics.pop(qid)
+            orphan_candidates.update((cubic.p1, cubic.c1, cubic.c2, cubic.p2))
 
         still_used = set()
         for line in self.lines.values():
@@ -259,6 +304,8 @@ class SketchModel:
             still_used.add(circle.center)
         for arc in self.arcs.values():
             still_used.update((arc.center, arc.start, arc.end))
+        for cubic in self.cubics.values():
+            still_used.update((cubic.p1, cubic.c1, cubic.c2, cubic.p2))
         doomed_points |= orphan_candidates - still_used
 
         for pid in doomed_points:
@@ -282,12 +329,17 @@ class SketchModel:
                 if c.a not in self.points or (c.b not in self.circles
                                               and c.b not in self.arcs):
                     doomed_constraints.add(c.id)
+            elif c.type in CURVE_LINE_TYPES:
+                if (c.a not in self.arcs and c.a not in self.cubics) \
+                        or c.b not in self.lines:
+                    doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)
         for cid in doomed_constraints:
             del self.constraints[cid]
 
-        doomed_geometry = doomed_lines | doomed_circles | doomed_arcs
+        doomed_geometry = (doomed_lines | doomed_circles | doomed_arcs
+                           | doomed_cubics)
         self.selection -= doomed_points | doomed_geometry | doomed_constraints
         return len(doomed_points), len(doomed_geometry), len(doomed_constraints)
 

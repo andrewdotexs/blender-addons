@@ -54,11 +54,14 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             stats.append(f"{len(data.circles)} cerchi")
         if len(data.arcs):
             stats.append(f"{len(data.arcs)} archi")
+        if len(data.cubics):
+            stats.append(f"{len(data.cubics)} curve")
         box.label(text=" · ".join(stats))
         box.operator("sketch_cad.draw_line", icon='IPO_LINEAR')
         row = box.row(align=True)
         row.operator("sketch_cad.draw_circle", text="Cerchio", icon='MESH_CIRCLE')
         row.operator("sketch_cad.draw_arc", text="Arco", icon='CURVE_NCIRCLE')
+        row.operator("sketch_cad.draw_cubic", text="Curva", icon='IPO_BEZIER')
         box.operator("sketch_cad.move_point", icon='EMPTY_ARROWS')
         box.operator("sketch_cad.trim", icon='UNLINKED')
 
@@ -89,7 +92,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row = cons.row(align=True)
             row.operator("sketch_cad.constrain_equal", text="Uguali")
             row.operator("sketch_cad.constrain_angle", text="Angolo")
+            row = cons.row(align=True)
             row.operator("sketch_cad.constrain_radius", text="Raggio")
+            row.operator("sketch_cad.constrain_tangent", text="Tangente")
             row = cons.row(align=True)
             row.operator("sketch_cad.edit_dimension", icon='DRIVER_DISTANCE')
             row.operator("sketch_cad.move_dimension", text="", icon='ARROW_LEFTRIGHT')

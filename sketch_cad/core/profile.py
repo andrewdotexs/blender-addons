@@ -17,6 +17,7 @@ from .model import SketchModel
 
 LINE = 'LINE'
 ARC = 'ARC'
+CUBIC = 'CUBIC'
 
 
 @dataclass
@@ -48,6 +49,8 @@ def find_closed_loops(model: SketchModel) -> list[Loop]:
         add_edge(LINE, line.id, line.a, line.b)
     for arc in model.arcs.values():
         add_edge(ARC, arc.id, arc.start, arc.end)
+    for cubic in model.cubics.values():
+        add_edge(CUBIC, cubic.id, cubic.p1, cubic.p2)
 
     # potatura iterativa delle foglie (code, segmenti appesi)
     leaves = [n for n, edges in adjacency.items() if len(edges) <= 1]
@@ -117,17 +120,24 @@ def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]
         p = model.points[pid]
         coords.append((p.u, p.v))
         kind, eid = loop.edges[i]
-        if kind != ARC:
-            continue
-        arc = model.arcs[eid]
-        center = model.points[arc.center]
-        start = model.points[arc.start]
-        end = model.points[arc.end]
-        pts = geom.arc_points((center.u, center.v), (start.u, start.v),
-                              (end.u, end.v))
-        if pid == arc.end:  # arco percorso al contrario nel loop
-            pts = pts[::-1]
-        coords.extend(pts[1:-1])  # gli estremi sono già vertici del loop
+        if kind == ARC:
+            arc = model.arcs[eid]
+            center = model.points[arc.center]
+            start = model.points[arc.start]
+            end = model.points[arc.end]
+            pts = geom.arc_points((center.u, center.v), (start.u, start.v),
+                                  (end.u, end.v))
+            if pid == arc.end:  # arco percorso al contrario nel loop
+                pts = pts[::-1]
+            coords.extend(pts[1:-1])  # gli estremi sono già vertici del loop
+        elif kind == CUBIC:
+            cubic = model.cubics[eid]
+            pts = geom.cubic_points(
+                *((model.points[q].u, model.points[q].v)
+                  for q in (cubic.p1, cubic.c1, cubic.c2, cubic.p2)))
+            if pid == cubic.p2:  # curva percorsa al contrario nel loop
+                pts = pts[::-1]
+            coords.extend(pts[1:-1])
     if count and geom.polygon_area(coords) < 0:
         coords.reverse()
     return coords

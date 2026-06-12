@@ -299,6 +299,99 @@ class SKETCHCAD_OT_constrain_radius(bpy.types.Operator):
         return status
 
 
+class SKETCHCAD_OT_constrain_tangent(bpy.types.Operator):
+    bl_idname = "sketch_cad.constrain_tangent"
+    bl_label = "Vincolo tangente"
+    bl_description = (
+        "Rende una linea tangente a un arco o a una curva nel loro punto "
+        "condiviso: click sulla curva, poi sulla linea"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return (obj is not None and obj.sketch_cad.is_sketch
+                and solver.available())
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        self.curve_id = None
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        context.workspace.status_text_set(
+            "Tangente: click su un arco o una curva | Click dx / Esc: annulla")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                return self._click(context, event)
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context, {'CANCELLED'})
+        return {'RUNNING_MODAL'}
+
+    def _click(self, context, event):
+        model = props.load_model(self.obj)
+        if self.curve_id is None:
+            curve_id = pick.cubic_under_mouse(context, event, self.obj, model)
+            if curve_id is None:
+                curve_id = pick.circular_under_mouse(
+                    context, event, self.obj, model)
+                if curve_id is not None and curve_id in model.circles:
+                    self.report({'WARNING'},
+                                "La tangente vale per archi e curve, non per cerchi interi")
+                    return {'RUNNING_MODAL'}
+            if curve_id is None:
+                return {'RUNNING_MODAL'}
+            self.curve_id = curve_id
+            model.selection = {curve_id}  # evidenzia la scelta
+            props.save_model(model, self.obj)
+            context.workspace.status_text_set(
+                "Tangente: click sulla linea (deve condividere un estremo) | "
+                "Click dx / Esc: annulla")
+            context.area.tag_redraw()
+            return {'RUNNING_MODAL'}
+
+        line_id = pick.line_under_mouse(context, event, self.obj, model)
+        if line_id is None:
+            return {'RUNNING_MODAL'}
+        try:
+            cid = model.add_constraint(C.TANGENT, self.curve_id, line_id)
+        except (KeyError, ValueError) as error:
+            model.selection.clear()
+            props.save_model(model, self.obj)
+            self.report({'ERROR'}, str(error))
+            return self._finish(context, {'CANCELLED'})
+        model.selection.clear()
+        props.save_model(model, self.obj)
+
+        result = convert.resolve_and_update(self.obj)
+        if not result.ok:
+            model.remove_constraint(cid)
+            props.save_model(model, self.obj)
+            self.report({'ERROR'}, f"Vincolo rifiutato: {result.message}")
+            return self._finish(context, {'CANCELLED'})
+        self.report({'INFO'},
+                    f"Tangente applicata (gradi di libertà: {result.dof})")
+        return self._finish(context, {'FINISHED'})
+
+    def _finish(self, context, status):
+        if status == {'CANCELLED'} and self.curve_id is not None:
+            model = props.load_model(self.obj)
+            model.selection.discard(self.curve_id)
+            props.save_model(model, self.obj)
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        return status
+
+
 class SKETCHCAD_OT_remove_constraint(bpy.types.Operator):
     bl_idname = "sketch_cad.remove_constraint"
     bl_label = "Rimuovi vincolo"
@@ -330,6 +423,7 @@ _classes = (
     SKETCHCAD_OT_constrain_equal,
     SKETCHCAD_OT_constrain_angle,
     SKETCHCAD_OT_constrain_radius,
+    SKETCHCAD_OT_constrain_tangent,
     SKETCHCAD_OT_remove_constraint,
 )
 

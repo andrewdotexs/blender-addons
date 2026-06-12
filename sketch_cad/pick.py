@@ -278,6 +278,42 @@ def snap_position(context, event, obj, model, *, max_px=12.0,
     return SnapResult(co, None)
 
 
+def cubic_under_mouse(context, event, obj, model, max_px=10.0, exclude=None):
+    """Id della curva di Bézier entro max_px pixel dal mouse, o None."""
+    region = context.region
+    rv3d = context.region_data
+    mouse = Vector((event.mouse_region_x, event.mouse_region_y))
+    mw = obj.matrix_world
+    best = None
+    best_d = max_px
+    for cubic in model.cubics.values():
+        if exclude is not None and cubic.id in exclude:
+            continue
+        try:
+            pts = geom.cubic_points(
+                *((model.points[q].u, model.points[q].v)
+                  for q in (cubic.p1, cubic.c1, cubic.c2, cubic.p2)),
+                steps=16)
+        except KeyError:
+            continue
+        screen_pts = []
+        ok = True
+        for u, v in pts:
+            s = view3d_utils.location_3d_to_region_2d(
+                region, rv3d, mw @ Vector((u, v, 0.0)))
+            if s is None:
+                ok = False
+                break
+            screen_pts.append(s)
+        if not ok:
+            continue
+        d = min(_dist_point_segment(mouse, a, b)
+                for a, b in zip(screen_pts, screen_pts[1:]))
+        if d < best_d:
+            best, best_d = cubic.id, d
+    return best
+
+
 def dimension_under_mouse(context, event, obj, model, max_px=18.0, types=None):
     """Id del vincolo la cui quota (testo) è entro max_px dal mouse, o None.
 

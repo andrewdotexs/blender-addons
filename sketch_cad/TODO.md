@@ -14,10 +14,12 @@
 - ✅ **Risolto (Slice 10)** — Quando disegno una linea partendo dal punto medio di un segmento e poi successivamento muovo il vertice, questo non resta agganciato e si muove liberamente.
   → *stesso fix: il vincolo "Punto medio" tiene il punto al suo posto durante il drag*
 
-- Quando creo un profilo chiuso nello sketch e poi lo estrudo, tornando allo scketch non è più evidenziata l'area del profilo chiuso
+- ✅ **Risolto (Slice 15, a737880)** — Quando creo un profilo chiuso nello sketch e poi lo estrudo, tornando allo scketch non è più evidenziata l'area del profilo chiuso
 ![bug003](..\static\images\bug003.png)
+  → *lo sketch non passa più a wireframe dopo l'estrusione: l'area shaded dei profili resta visibile (e "Modifica sketch" ripara gli sketch dei file vecchi)*
 
-- Quando disegno un segmento e poi nedisegno un altro partendo dal punto medio di quello precedente
+- ❓ **Da chiarire** — Quando disegno un segmento e poi nedisegno un altro partendo dal punto medio di quello precedente
+  → *la frase sembra incompleta: cosa succede di sbagliato? (con lo Slice 10/15 il punto medio crea il vincolo e resta agganciato — se vedi ancora un problema, descrivi il sintomo o allega uno screenshot)*
 
 ## Migliorie (priorità media)
 
@@ -27,10 +29,11 @@
 - ✅ **Risolto (541ddd7)** — Visualizzare le quote anche per il cerchio e l'arco quando si seleziona "Raggio"
   → *era un bug del filtro overlay: le quote raggio ora si disegnano (linea radiale + testo R…)*
 
-- ⏳ Aggiungere le curve come elemento nativo dello sketch
-  → *slice dedicato da pianificare: py-slvs supporta le cubiche Bezier (addCubic + tangenze), ma tocca entità, profili, trim e tool*
+- ✅ **Risolto (Slice 16)** — Aggiungere le curve come elemento nativo dello sketch
+  → *curve di Bézier: tool "Curva" a 4 click (inizio, fine, due maniglie) con guide; partecipano ai profili (estrudibili), alla selezione/cancellazione e al drag dei punti; vincolo "Tangente" curva-linea e arco-linea nel punto condiviso. Fuori scope (dichiarato): trim su/con le curve*
 
-- Ingrandire il font delle dimensioni
+- ✅ **Risolto (Slice 15, a737880)** — Ingrandire il font delle dimensioni
+  → *13 → 16 px (costante FONT_SIZE in overlay.py)*
 
 ## Nuove funzionalità (**prima di implementarle ragioniamo assieme**) (priorità bassa)
 

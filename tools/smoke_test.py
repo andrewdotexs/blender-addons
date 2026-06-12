@@ -501,6 +501,43 @@ def test_sketch_cad_persistenza(module_name):
     assert len(hits) >= 1, "intersezioni linea-cerchio non trovate"
     print("OK: sketch_cad snap evoluto (punto su cerchio + intersezioni)")
 
+    # Slice 16: curve di Bézier — profilo misto estrudibile + tangenza
+    bpy.ops.sketch_cad.new_sketch()
+    obj9 = bpy.context.view_layer.objects.active
+    model24 = pkg.props.load_model(obj9)
+    bp1 = model24.add_point(0.0, 0.0)
+    bh1 = model24.add_point(1.0, 2.0)
+    bh2 = model24.add_point(3.0, 2.0)
+    bp2 = model24.add_point(4.0, 0.0)
+    cubic_id = model24.add_cubic(bp1, bh1, bh2, bp2)
+    base_line = model24.add_line(bp1, bp2)
+    pkg.props.save_model(model24, obj9)
+    n = pkg.convert.rebuild_profile_mesh(obj9)
+    assert n == 1, f"profilo linea+curva non riconosciuto: {n}"
+    assert len(obj9.data.vertices) > 10, "curva non tessellata nella mesh"
+
+    bpy.ops.sketch_cad.extrude()
+    solid9 = bpy.context.view_layer.objects.active
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    eval_faces = len(solid9.evaluated_get(depsgraph).data.polygons)
+    assert eval_faces > 20, f"estrusione del profilo curvo: {eval_faces} facce"
+
+    # tangenza cubica-linea nel punto condiviso bp2
+    model25 = pkg.props.load_model(obj9)
+    model25.add_constraint(consts.TANGENT, cubic_id, base_line)
+    pkg.props.save_model(model25, obj9)
+    result = pkg.convert.resolve_and_update(obj9)
+    assert result.ok, f"solve tangente fallito: {result.message}"
+    model26 = pkg.props.load_model(obj9)
+    pp2 = model26.points[bp2]
+    pc2 = model26.points[bh2]
+    la = model26.points[model26.lines[base_line].a]
+    lb = model26.points[model26.lines[base_line].b]
+    cross = ((lb.u - la.u) * (pc2.v - pp2.v)
+             - (lb.v - la.v) * (pc2.u - pp2.u))
+    assert abs(cross) < 1e-6, "tangenza non applicata (maniglia non allineata)"
+    print("OK: sketch_cad curve di Bézier + tangenza")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

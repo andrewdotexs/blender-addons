@@ -52,6 +52,24 @@ def arc_points(center: Vec2, start: Vec2, end: Vec2,
     return pts
 
 
+def cubic_points(p1: Vec2, c1: Vec2, c2: Vec2, p2: Vec2,
+                 steps: int = 24) -> list[Vec2]:
+    """Punti della cubica di Bézier (Bernstein), estremi inclusi ed esatti."""
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1.0 - t
+        a = mt * mt * mt
+        b = 3.0 * mt * mt * t
+        c = 3.0 * mt * t * t
+        d = t * t * t
+        pts.append((a * p1[0] + b * c1[0] + c * c2[0] + d * p2[0],
+                    a * p1[1] + b * c1[1] + c * c2[1] + d * p2[1]))
+    pts[0] = tuple(p1)
+    pts[-1] = tuple(p2)
+    return pts
+
+
 def circle_points(center: Vec2, radius: float, steps: int = 48) -> list[Vec2]:
     """Punti del cerchio in CCW, senza ripetere il primo."""
     cx, cy = center

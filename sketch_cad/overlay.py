@@ -114,6 +114,21 @@ def _draw_sketches():
                 continue
             add_polyline(geom.arc_points(center, start, end), arc.selected)
 
+        handle_coords = []
+        for cubic in data.cubics:
+            p1 = local_points.get(cubic.p1)
+            c1 = local_points.get(cubic.c1)
+            c2 = local_points.get(cubic.c2)
+            p2 = local_points.get(cubic.p2)
+            if None in (p1, c1, c2, p2):
+                continue
+            add_polyline(geom.cubic_points(p1, c1, c2, p2), cubic.selected)
+            if is_active:  # guide delle maniglie
+                handle_coords += [world_points[cubic.p1], world_points[cubic.c1],
+                                  world_points[cubic.p2], world_points[cubic.c2]]
+        if handle_coords:
+            draw_lines(handle_coords, (*COL_DIM[:3], 0.45), 1.0)
+
         if line_coords:
             draw_lines(line_coords, COL_LINE_ACTIVE if is_active else COL_LINE_OTHER, 2.0)
         if line_coords_selected:

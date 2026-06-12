@@ -55,7 +55,8 @@ class SKETCHCAD_OT_select(bpy.types.Operator):
             if event.type == 'A':
                 model = props.load_model(self.obj)
                 model.selection = (set(model.points) | set(model.lines)
-                                   | set(model.circles) | set(model.arcs))
+                                   | set(model.circles) | set(model.arcs)
+                                   | set(model.cubics))
                 props.save_model(model, self.obj)
                 context.area.tag_redraw()
                 return {'RUNNING_MODAL'}
@@ -82,6 +83,8 @@ class SKETCHCAD_OT_select(bpy.types.Operator):
             eid = pick.line_under_mouse(context, event, self.obj, model)
         if eid is None:
             eid = pick.circular_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            eid = pick.cubic_under_mouse(context, event, self.obj, model)
         if event.shift:
             if eid is not None:
                 model.selection.symmetric_difference_update({eid})  # toggle

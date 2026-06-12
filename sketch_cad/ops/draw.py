@@ -513,10 +513,165 @@ def _draw_arc_preview(op):
     gpu.state.blend_set('NONE')
 
 
+class SKETCHCAD_OT_draw_cubic(bpy.types.Operator):
+    bl_idname = "sketch_cad.draw_cubic"
+    bl_label = "Disegna curva"
+    bl_description = (
+        "Curva di Bézier in quattro click: inizio, fine, poi le due "
+        "maniglie; Esc annulla la curva corrente, click destro/Invio termina"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        self.model = props.load_model(self.obj)
+        self.placed = []  # pid in ordine: p1, p2, c1 (c2 chiude)
+        self.preview_co = None
+        self.snap_pid = None
+        self.snap_kind = None
+        self.snap_targets = None
+        self.created = 0
+        self._handle = bpy.types.SpaceView3D.draw_handler_add(
+            _draw_cubic_preview, (self,), 'WINDOW', 'POST_VIEW')
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        self._set_status(context)
+        self._update_preview(context, event)
+        return {'RUNNING_MODAL'}
+
+    def _set_status(self, context):
+        stage = ("Click: inizio della curva", "Click: fine della curva",
+                 "Click: maniglia dell'inizio", "Click: maniglia della fine")
+        context.workspace.status_text_set(
+            f"{stage[len(self.placed)]} | Esc: annulla curva | "
+            f"Click dx / Invio: termina" + _snap_suffix(self))
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.type == 'MOUSEMOVE':
+            self._update_preview(context, event)
+            return {'RUNNING_MODAL'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                self._click(context)
+                return {'RUNNING_MODAL'}
+            if event.type == 'ESC':
+                if self.placed:
+                    # annulla la curva in corso (scarta i punti pending)
+                    self.model = props.load_model(self.obj)
+                    self.placed = []
+                    self._set_status(context)
+                    context.area.tag_redraw()
+                    return {'RUNNING_MODAL'}
+                return self._finish(context)
+            if event.type in {'RIGHTMOUSE', 'RET', 'NUMPAD_ENTER'}:
+                return self._finish(context)
+        return {'RUNNING_MODAL'}
+
+    def _update_preview(self, context, event):
+        _apply_snap_result(self, pick.snap_position(
+            context, event, self.obj, self.model,
+            max_px=SNAP_PX, grid=event.ctrl,
+            exclude_points=set(self.placed) or None))
+        self._set_status(context)
+        context.area.tag_redraw()
+
+    def _click(self, context):
+        if self.preview_co is None:
+            return
+        pid = _place_snapped_point(self)
+        if pid in self.placed:
+            return
+        self.placed.append(pid)
+        if len(self.placed) == 4:
+            p1, p2, c1, c2 = self.placed
+            try:
+                self.model.add_cubic(p1, c1, c2, p2)
+            except (KeyError, ValueError):
+                self.model = props.load_model(self.obj)
+            else:
+                props.save_model(self.model, self.obj)
+                if solver.available():
+                    convert.resolve_and_update(self.obj)
+                    self.model = props.load_model(self.obj)
+                else:
+                    convert.rebuild_profile_mesh(self.obj)
+                self.created += 1
+            self.placed = []
+        self._set_status(context)
+        context.area.tag_redraw()
+
+    def _finish(self, context):
+        bpy.types.SpaceView3D.draw_handler_remove(self._handle, 'WINDOW')
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        if self.created:
+            self.report({'INFO'}, f"Create {self.created} curve")
+            return {'FINISHED'}
+        return {'CANCELLED'}
+
+
+def _draw_cubic_preview(op):
+    if op.preview_co is None:
+        return
+    mw = op.obj.matrix_world
+    gpu.state.blend_set('ALPHA')
+    gpu.state.depth_test_set('NONE')
+    current = mw @ Vector((op.preview_co[0], op.preview_co[1], 0.0))
+
+    def world(co):
+        return mw @ Vector((co[0], co[1], 0.0))
+
+    def polyline(pts):
+        coords = []
+        for a, b in zip(pts, pts[1:]):
+            coords.append(world(a))
+            coords.append(world(b))
+        return coords
+
+    placed = [op.model.points[pid] for pid in op.placed]
+    coords2d = [(p.u, p.v) for p in placed]
+    mouse2d = op.preview_co
+
+    if len(coords2d) == 1:
+        # elastico inizio → mouse
+        overlay.draw_lines([world(coords2d[0]), current], overlay.COL_RUBBER, 1.5)
+    elif len(coords2d) == 2:
+        # il mouse è la maniglia dell'inizio
+        p1, p2 = coords2d
+        curve = geom.cubic_points(p1, mouse2d, p2, p2)
+        overlay.draw_lines(polyline(curve), overlay.COL_RUBBER, 1.5)
+        overlay.draw_lines([world(p1), current], (*overlay.COL_DIM[:3], 0.5), 1.0)
+    elif len(coords2d) == 3:
+        # il mouse è la maniglia della fine
+        p1, p2, c1 = coords2d
+        curve = geom.cubic_points(p1, c1, mouse2d, p2)
+        overlay.draw_lines(polyline(curve), overlay.COL_RUBBER, 1.5)
+        overlay.draw_lines([world(p1), world(c1)], (*overlay.COL_DIM[:3], 0.5), 1.0)
+        overlay.draw_lines([world(p2), current], (*overlay.COL_DIM[:3], 0.5), 1.0)
+
+    if coords2d:
+        overlay.draw_points([world(c) for c in coords2d], overlay.COL_RUBBER, 6.0)
+    _draw_snap_marker(current, op.snap_kind)
+    gpu.state.depth_test_set('LESS_EQUAL')
+    gpu.state.blend_set('NONE')
+
+
 _classes = (
     SKETCHCAD_OT_draw_line,
     SKETCHCAD_OT_draw_circle,
     SKETCHCAD_OT_draw_arc,
+    SKETCHCAD_OT_draw_cubic,
 )
 
 
