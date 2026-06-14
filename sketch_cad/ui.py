@@ -63,6 +63,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         row = box.row(align=True)
         row.operator("sketch_cad.trim", text="Taglia", icon='UNLINKED')
         row.operator("sketch_cad.split", text="Dividi", icon='MOD_PHYSICS')
+        row = box.row(align=True)
+        row.operator("sketch_cad.fillet", text="Raccordo", icon='SPHERECURVE')
+        row.operator("sketch_cad.chamfer", text="Smusso", icon='MOD_BEVEL')
         box.operator("sketch_cad.project_geometry", icon='MOD_SHRINKWRAP')
 
         n_selected = (sum(1 for p in data.points if p.selected)

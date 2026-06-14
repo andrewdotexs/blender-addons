@@ -69,10 +69,10 @@
    Operatore esplicito che spezza una linea (o un arco) nel punto cliccato, creando due entità reali con un punto condiviso — risolve il caso "voglio il punto medio di metà segmento": prima dividi A in A′/A″, poi i loro punti medi esistono. (La matematica c'è già nel trim: è un taglio senza rimozione. I vincoli sull'entità divisa vengono rimossi, come nel trim.)
    → *implementato in core/split.py (linee e archi; cerchi/curve segnalati come non divisibili); operatore modale "Dividi" accanto a "Taglia"; eredita il flag costruzione*
 
-4. **Altre funzionalità CAD da valutare** (punti separati, da prioritizzare assieme):
-   - **Fillet/chamfer 2D** — raccordo automatico tra due linee che condividono un estremo: arco tangente + accorciamento; abbiamo già archi e tangenze
+4. **Altre funzionalità CAD da valutare** (in lavorazione, ordine valore/sforzo):
+   - ✅ **Fillet/chamfer 2D (Slice 21)** — raccordo (arco tangente) e smusso (segmento) sull'angolo tra due linee
+   - **Simmetria/mirror** — vincolo symmetric di SolveSpace rispetto a una linea  ← prossimo
+   - **Revolve** — solido di rivoluzione attorno a un asse, in alternativa all'estrusione (node group analogo)
    - **Offset di profilo** — il profilo parallelo a distanza d (interno/esterno)
-   - **Simmetria/mirror** — vincolo symmetric di SolveSpace rispetto a una linea
    - **Pattern lineari/circolari** — ripetizione di entità con passo/conteggio parametrico
    - **Export DXF** — esportazione 2D dello sketch per officina/laser
-   - **Revolve** — solido di rivoluzione attorno a un asse, in alternativa all'estrusione (node group analogo)

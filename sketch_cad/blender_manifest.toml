@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "sketch_cad"
-version = "0.20.0"
+version = "0.21.0"
 name = "Sketch CAD"
 tagline = "Sketch 2D parametrici con vincoli, stile CAD"
 maintainer = "Andrew"

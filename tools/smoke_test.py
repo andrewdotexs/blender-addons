@@ -672,6 +672,30 @@ def test_sketch_cad_persistenza(module_name):
     assert mid == (1.0, 0.0), f"punto medio della metà errato: {mid}"
     print("OK: sketch_cad Dividi (split di linea con punto condiviso)")
 
+    # Slice 21: Raccordo (fillet) di un angolo retto → arco tangente
+    bpy.ops.sketch_cad.new_sketch()
+    obj13 = bpy.context.view_layer.objects.active
+    model36 = pkg.props.load_model(obj13)
+    fa = model36.add_point(4.0, 0.0)
+    fv = model36.add_point(0.0, 0.0)
+    fb = model36.add_point(0.0, 4.0)
+    model36.add_line(fa, fv)
+    model36.add_line(fv, fb)
+    pkg.props.save_model(model36, obj13)
+
+    model37 = pkg.props.load_model(obj13)
+    assert pkg.core.fillet.fillet_corner(model37, fv, 1.0), "fillet fallito"
+    assert fv not in model37.points
+    assert len(model37.lines) == 2 and len(model37.arcs) == 1
+    pkg.props.save_model(model37, obj13)
+    # round-trip: l'arco del raccordo persiste
+    model38 = pkg.props.load_model(obj13)
+    assert len(model38.arcs) == 1, "arco di raccordo non persistito"
+    arc = next(iter(model38.arcs.values()))
+    ctr = model38.points[arc.center]
+    assert abs(ctr.u - 1.0) < 1e-6 and abs(ctr.v - 1.0) < 1e-6, "centro raccordo errato"
+    print("OK: sketch_cad Raccordo/Smusso (fillet tangente)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
