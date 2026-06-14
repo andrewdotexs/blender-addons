@@ -75,4 +75,6 @@
    - ✅ **Revolve (Slice 23)** — solido di rivoluzione attorno a una linea-asse, via modificatore Screw + Empty orientato (angolo/passi parametrici)
    - ✅ **Offset di profilo (Slice 24)** — copia parallela di un loop chiuso di linee a distanza d (solo linee; concavità auto-intersecanti non ripulite)
    - ✅ **Pattern lineari/circolari (Slice 25)** — serie lineare (passo X/Y) e circolare (centro+angolo); duplicazione che conserva il verso
-   - **Export DXF** — esportazione 2D dello sketch per officina/laser  ← ultimo
+   - ✅ **Export DXF (Slice 26)** — DXF ASCII (LINE/CIRCLE/ARC, curve come segmenti); costruzione su layer CONSTRUCTION
+
+**Punto 4 COMPLETATO** (fillet/chamfer, mirror, revolve, offset, pattern, DXF). Tutto il piano concordato (punti 1-4) è chiuso.

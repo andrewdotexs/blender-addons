@@ -792,6 +792,23 @@ def test_sketch_cad_persistenza(module_name):
         f"centri pattern errati: {centers}"
     print("OK: sketch_cad Pattern circolare/lineare")
 
+    # Slice 26: Export DXF — scrive un file e ne verifica il contenuto
+    bpy.ops.sketch_cad.new_sketch()
+    obj18 = bpy.context.view_layer.objects.active
+    model49 = pkg.props.load_model(obj18)
+    model49.add_line(model49.add_point(0.0, 0.0), model49.add_point(2.0, 0.0))
+    model49.add_circle(model49.add_point(1.0, 1.0), 0.5)
+    pkg.props.save_model(model49, obj18)
+
+    dxf_path = Path(tempfile.gettempdir()) / "sketch_cad_smoke.dxf"
+    dxf_path.unlink(missing_ok=True)
+    bpy.ops.sketch_cad.export_dxf(filepath=str(dxf_path))
+    assert dxf_path.exists(), "file DXF non creato"
+    content = dxf_path.read_text(encoding="ascii")
+    assert "ENTITIES" in content and "LINE" in content and "CIRCLE" in content
+    assert content.rstrip().endswith("EOF"), "DXF non terminato correttamente"
+    print("OK: sketch_cad Export DXF")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

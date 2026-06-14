@@ -152,6 +152,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             solid.operator("sketch_cad.back_to_linked",
                            text=f"Torna a {linked_meshes[0].name}",
                            icon='LOOP_BACK')
+        solid.operator("sketch_cad.export_dxf", icon='EXPORT')
 
         _draw_params(layout, context)
 

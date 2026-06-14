@@ -84,6 +84,9 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 23** — Rivoluzione (revolve): solido di rivoluzione attorno a una linea-asse dello sketch, via modificatore Screw nativo (asse = Empty orientato lungo la linea, parented allo sketch); angolo e passi parametrici sul modificatore; mesh separata e collegata come l'estrusione
 - [x] **Slice 24** — Offset di profilo: copia parallela di un loop chiuso di linee selezionato a distanza d (positiva=esterno, negativa=interno); ogni lato traslato lungo la normale, nuovi vertici per intersezione dei lati adiacenti (loop di sole linee; concavità auto-intersecanti non ripulite)
 - [x] **Slice 25** — Pattern (serie): ripetizione delle entità selezionate in **serie lineare** (conteggio + passo X/Y) o **circolare** (click sul centro, conteggio + angolo totale); traslazione/rotazione conservano il verso (gli archi non si invertono)
+- [x] **Slice 26** — Export DXF: esporta il profilo 2D dello sketch (LINE/CIRCLE/ARC, curve come segmenti) in DXF ASCII per officina/laser; geometria di costruzione su layer `CONSTRUCTION` separato
+
+**Punto 4 completato** — fillet/chamfer, mirror, revolve, offset, pattern, DXF.
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,
