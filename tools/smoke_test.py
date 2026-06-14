@@ -771,6 +771,27 @@ def test_sketch_cad_persistenza(module_name):
     assert (-0.5, -0.5) in coords and (2.5, 2.5) in coords, "offset esterno errato"
     print("OK: sketch_cad Offset di profilo (loop parallelo)")
 
+    # Slice 25: Pattern circolare di un cerchio attorno all'origine
+    bpy.ops.sketch_cad.new_sketch()
+    obj17 = bpy.context.view_layer.objects.active
+    model46 = pkg.props.load_model(obj17)
+    pctr = model46.add_point(2.0, 0.0)
+    pcirc = model46.add_circle(pctr, 0.3)
+    pkg.props.save_model(model46, obj17)
+
+    model47 = pkg.props.load_model(obj17)
+    n = pkg.core.pattern.circular_pattern(model47, {pcirc}, (0.0, 0.0), 4, 360.0)
+    assert n == 3, f"pattern circolare: {n} copie"
+    pkg.props.save_model(model47, obj17)
+    model48 = pkg.props.load_model(obj17)
+    assert len(model48.circles) == 4, "pattern non persistito"
+    centers = {(round(model48.points[c.center].u, 3),
+                round(model48.points[c.center].v, 3))
+               for c in model48.circles.values()}
+    assert centers == {(2.0, 0.0), (0.0, 2.0), (-2.0, 0.0), (0.0, -2.0)}, \
+        f"centri pattern errati: {centers}"
+    print("OK: sketch_cad Pattern circolare/lineare")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

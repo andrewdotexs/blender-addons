@@ -74,5 +74,5 @@
    - ✅ **Simmetria/mirror (Slice 22)** — operazione Specchia (copia speculare) + vincolo Simmetrico (decomposto: addSymmetricLine rotto in py-slvs)
    - ✅ **Revolve (Slice 23)** — solido di rivoluzione attorno a una linea-asse, via modificatore Screw + Empty orientato (angolo/passi parametrici)
    - ✅ **Offset di profilo (Slice 24)** — copia parallela di un loop chiuso di linee a distanza d (solo linee; concavità auto-intersecanti non ripulite)
-   - **Pattern lineari/circolari** — ripetizione di entità con passo/conteggio parametrico  ← prossimo
-   - **Export DXF** — esportazione 2D dello sketch per officina/laser
+   - ✅ **Pattern lineari/circolari (Slice 25)** — serie lineare (passo X/Y) e circolare (centro+angolo); duplicazione che conserva il verso
+   - **Export DXF** — esportazione 2D dello sketch per officina/laser  ← ultimo

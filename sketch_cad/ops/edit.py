@@ -1,5 +1,7 @@
 """Editing dello sketch: selezione, cancellazione, trascinamento, trim."""
 
+import math
+
 import bpy
 
 from .. import convert, pick, props
@@ -7,6 +9,7 @@ from ..core import constraints as C
 from ..core import fillet as fillet_core
 from ..core import mirror as mirror_core
 from ..core import offset as offset_core
+from ..core import pattern as pattern_core
 from ..core import snap as snap_core
 from ..core import solver, split, trim
 
@@ -387,6 +390,107 @@ class SKETCHCAD_OT_offset(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class SKETCHCAD_OT_linear_pattern(bpy.types.Operator):
+    bl_idname = "sketch_cad.linear_pattern"
+    bl_label = "Serie lineare"
+    bl_description = ("Ripete le entità selezionate in serie lungo un passo "
+                      "(regola conteggio e passo nel pannello)")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    count: bpy.props.IntProperty(name="Copie", default=3, min=2, soft_max=50)
+    step_x: bpy.props.FloatProperty(name="Passo X", default=1.0, subtype='DISTANCE')
+    step_y: bpy.props.FloatProperty(name="Passo Y", default=0.0, subtype='DISTANCE')
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def execute(self, context):
+        obj = context.active_object
+        model = props.load_model(obj)
+        sel = set(model.selection)
+        if not sel:
+            self.report({'WARNING'}, "Seleziona prima le entità da ripetere")
+            return {'CANCELLED'}
+        n = pattern_core.linear_pattern(
+            model, sel, (self.step_x, self.step_y), self.count)
+        if n == 0:
+            self.report({'WARNING'}, "Niente da ripetere")
+            return {'CANCELLED'}
+        model.selection.clear()
+        props.save_model(model, obj)
+        convert.resolve_and_update(obj)
+        context.area.tag_redraw()
+        self.report({'INFO'}, f"Serie lineare: {n} entità create")
+        return {'FINISHED'}
+
+
+class SKETCHCAD_OT_circular_pattern(bpy.types.Operator):
+    bl_idname = "sketch_cad.circular_pattern"
+    bl_label = "Serie circolare"
+    bl_description = ("Ripete le entità selezionate attorno a un centro: "
+                      "seleziona, lancia, poi click sul punto-centro")
+    bl_options = {'REGISTER', 'UNDO'}
+
+    count: bpy.props.IntProperty(name="Copie", default=6, min=2, soft_max=100)
+    angle: bpy.props.FloatProperty(name="Angolo totale", default=math.radians(360),
+                                   subtype='ANGLE')
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        model = props.load_model(self.obj)
+        self.selection = set(model.selection)
+        if not self.selection:
+            self.report({'WARNING'}, "Seleziona prima le entità da ripetere")
+            return {'CANCELLED'}
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        context.workspace.status_text_set(
+            "Serie circolare: click sul punto-centro | Click dx / Esc: annulla")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                model = props.load_model(self.obj)
+                pid = pick.point_under_mouse(context, event, self.obj, model)
+                if pid is None:
+                    return {'RUNNING_MODAL'}
+                center = (model.points[pid].u, model.points[pid].v)
+                n = pattern_core.circular_pattern(
+                    model, self.selection, center, self.count,
+                    math.degrees(self.angle))
+                self._finish(context)
+                if n == 0:
+                    self.report({'WARNING'}, "Niente da ripetere")
+                    return {'CANCELLED'}
+                model.selection.clear()
+                props.save_model(model, self.obj)
+                convert.resolve_and_update(self.obj)
+                self.report({'INFO'}, f"Serie circolare: {n} entità create")
+                return {'FINISHED'}
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                self._finish(context)
+                return {'CANCELLED'}
+        return {'RUNNING_MODAL'}
+
+    def _finish(self, context):
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+
+
 class _CornerOpBase(bpy.types.Operator):
     """Modale comune di raccordo/smusso: click su un vertice tra due linee."""
 
@@ -622,6 +726,8 @@ _classes = (
     SKETCHCAD_OT_chamfer,
     SKETCHCAD_OT_mirror,
     SKETCHCAD_OT_offset,
+    SKETCHCAD_OT_linear_pattern,
+    SKETCHCAD_OT_circular_pattern,
     SKETCHCAD_OT_move_point,
 )
 
