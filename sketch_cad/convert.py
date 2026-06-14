@@ -15,36 +15,79 @@ from .core import geom, profile, solver
 MODIFIER_NAME = "SketchCAD Extrude"      # legacy: estrusione sullo sketch (pre-0.14)
 NODE_GROUP_NAME = "SketchCAD Extrude"    # legacy
 LINKED_GROUP_NAME = "SketchCAD Linked"   # legacy: mesh collegata senza estrusione
-SOLID_GROUP_NAME = "SketchCAD Solid"     # mesh estrusa: Object Info + estrusione
+SOLID_GROUP_PREFIX = "SketchCAD Solid"   # riconoscimento (anche vecchi gruppi)
+SOLID_GROUP_NAME = "SketchCAD Solid v2"  # mesh estrusa: estrusione per-faccia
+HEIGHT_ATTR = "scad_height"              # attributo faccia: altezza di estrusione
 
 
-def rebuild_profile_mesh(obj) -> int:
-    """Rigenera la mesh-profilo dai profili chiusi; ritorna quanti sono.
+def profile_boundaries(obj, model):
+    """Profili correnti dello sketch come [(signature, coords)].
 
-    Profili: i loop linee+archi (tessellati) e i cerchi (dischi).
+    Loop (linee+archi+curve tessellati) e cerchi (dischi); la geometria di
+    costruzione è esclusa. La firma identifica il profilo per l'altezza.
     """
-    model = props.load_model(obj)
-
-    boundaries: list[list[tuple[float, float]]] = []
+    items = []
     for loop in profile.find_closed_loops(model):
         coords = profile.tessellate_loop(model, loop)
         if len(coords) >= 3:
-            boundaries.append(coords)
+            items.append((profile.loop_signature(loop), coords))
     for circle in model.circles.values():
         if circle.radius < 1e-9 or circle.construction:
             continue
         center = model.points[circle.center]
-        boundaries.append(geom.circle_points((center.u, center.v), circle.radius))
+        items.append((f"C{circle.id}",
+                      geom.circle_points((center.u, center.v), circle.radius)))
+    return items
+
+
+def sync_profiles(obj, items) -> None:
+    """Allinea la collection `profiles` ai profili correnti (per firma).
+
+    I nuovi profili ereditano default_height; le entry obsolete vengono
+    rimosse. Conserva altezza ed esclusione dei profili che restano.
+    """
+    data = obj.sketch_cad
+    current = [sig for sig, _ in items]
+    with props.suspended_updates():
+        for i in reversed(range(len(data.profiles))):
+            if data.profiles[i].signature not in current:
+                data.profiles.remove(i)
+        existing = {p.signature for p in data.profiles}
+        for sig in current:
+            if sig not in existing:
+                item = data.profiles.add()
+                item.signature = sig
+                item.height = data.default_height
+                item.excluded = False
+
+
+def rebuild_profile_mesh(obj) -> int:
+    """Rigenera la mesh-profilo dai profili chiusi; ritorna quanti estrusi.
+
+    Ogni faccia porta l'attributo HEIGHT_ATTR (altezza per-profilo) che il
+    node group usa per estrudere; i profili esclusi non generano faccia.
+    """
+    model = props.load_model(obj)
+    items = profile_boundaries(obj, model)
+    sync_profiles(obj, items)
+    heights = {p.signature: (p.height, p.excluded)
+               for p in obj.sketch_cad.profiles}
+    default = obj.sketch_cad.default_height
 
     bm = bmesh.new()
+    layer = bm.faces.layers.float.new(HEIGHT_ATTR)
     faces = 0
-    for coords in boundaries:
+    for sig, coords in items:
+        height, excluded = heights.get(sig, (default, False))
+        if excluded or len(coords) < 3:
+            continue
         verts = [bm.verts.new((u, v, 0.0)) for u, v in coords]
         try:
-            bm.faces.new(verts)
-            faces += 1
+            face = bm.faces.new(verts)
         except ValueError:
             continue  # faccia degenere o duplicata: profilo ignorato
+        face[layer] = height
+        faces += 1
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
@@ -97,26 +140,27 @@ def get_or_create_solid_group():
     group = bpy.data.node_groups.new(SOLID_GROUP_NAME, 'GeometryNodeTree')
     group.interface.new_socket(
         "Sketch", in_out='INPUT', socket_type='NodeSocketObject')
-    depth = group.interface.new_socket(
-        "Depth", in_out='INPUT', socket_type='NodeSocketFloat')
-    depth.subtype = 'DISTANCE'
-    depth.default_value = 0.2
     group.interface.new_socket(
         "Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
 
     group_in = group.nodes.new('NodeGroupInput')
-    group_in.location = (-450, 0)
+    group_in.location = (-650, 0)
     group_out = group.nodes.new('NodeGroupOutput')
     group_out.location = (450, 0)
     info = group.nodes.new('GeometryNodeObjectInfo')
-    info.location = (-250, 0)
+    info.location = (-450, 0)
     info.transform_space = 'RELATIVE'  # a trasformazione identità la mesh
     #                                    appare esattamente dove sta lo sketch
+    # altezza per-faccia: ogni profilo estrude con la propria altezza
+    height = group.nodes.new('GeometryNodeInputNamedAttribute')
+    height.location = (-450, -200)
+    height.data_type = 'FLOAT'
+    height.inputs["Name"].default_value = HEIGHT_ATTR
     extrude = group.nodes.new('GeometryNodeExtrudeMesh')
-    extrude.location = (-50, 100)
+    extrude.location = (-150, 100)
     extrude.mode = 'FACES'
     flip = group.nodes.new('GeometryNodeFlipFaces')
-    flip.location = (-50, -150)
+    flip.location = (-150, -150)
     join = group.nodes.new('GeometryNodeJoinGeometry')
     join.location = (120, 0)
     merge = group.nodes.new('GeometryNodeMergeByDistance')
@@ -125,7 +169,7 @@ def get_or_create_solid_group():
 
     group.links.new(group_in.outputs["Sketch"], info.inputs["Object"])
     group.links.new(info.outputs["Geometry"], extrude.inputs["Mesh"])
-    group.links.new(group_in.outputs["Depth"], extrude.inputs["Offset Scale"])
+    group.links.new(height.outputs["Attribute"], extrude.inputs["Offset Scale"])
     group.links.new(info.outputs["Geometry"], flip.inputs["Mesh"])
     group.links.new(extrude.outputs["Mesh"], join.inputs["Geometry"])
     group.links.new(flip.outputs["Mesh"], join.inputs["Geometry"])
@@ -168,7 +212,7 @@ def solid_modifier(obj):
         return None
     for mod in obj.modifiers:
         if (mod.type == 'NODES' and mod.node_group is not None
-                and (mod.node_group.name.startswith(SOLID_GROUP_NAME)
+                and (mod.node_group.name.startswith(SOLID_GROUP_PREFIX)
                      or mod.node_group.name.startswith(LINKED_GROUP_NAME))):
             return mod
     return None

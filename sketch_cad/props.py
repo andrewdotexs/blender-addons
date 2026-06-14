@@ -57,6 +57,25 @@ def _on_param_update(self, context):
     refresh_and_resolve(scene)
 
 
+def _on_profile_update(self, context):
+    """Altezza/esclusione di un profilo cambiata: rigenera la mesh-profilo
+    (la mesh estrusa segue via depsgraph)."""
+    if _suspend_updates:
+        return
+    obj = self.id_data
+    if obj is None or not obj.sketch_cad.is_sketch:
+        return
+    from . import convert
+    convert.rebuild_profile_mesh(obj)
+
+
+class SketchProfileProp(bpy.types.PropertyGroup):
+    signature: bpy.props.StringProperty()  # firma = insieme dei lati del profilo
+    height: bpy.props.FloatProperty(
+        default=0.2, subtype='DISTANCE', update=_on_profile_update)
+    excluded: bpy.props.BoolProperty(default=False, update=_on_profile_update)
+
+
 class SketchParamProp(bpy.types.PropertyGroup):
     # il nome del parametro è la property built-in `name`
     value: bpy.props.FloatProperty(default=1.0, update=_on_param_update)
@@ -170,6 +189,12 @@ class SketchCadObjectData(bpy.types.PropertyGroup):
     arcs: bpy.props.CollectionProperty(type=SketchArcProp)
     cubics: bpy.props.CollectionProperty(type=SketchCubicProp)
     constraints: bpy.props.CollectionProperty(type=SketchConstraintProp)
+    # profili chiusi correnti (altezza per-profilo, escludibili); sincronizzati
+    # da convert.sync_profiles a ogni rebuild della mesh-profilo
+    profiles: bpy.props.CollectionProperty(type=SketchProfileProp)
+    default_height: bpy.props.FloatProperty(
+        default=0.2, subtype='DISTANCE',
+        description="Altezza di estrusione dei profili senza override")
 
 
 def load_model(obj) -> SketchModel:
@@ -275,6 +300,7 @@ _classes = (
     SketchArcProp,
     SketchCubicProp,
     SketchConstraintProp,
+    SketchProfileProp,
     SketchCadObjectData,
     SketchParamProp,
 )

@@ -1,15 +1,18 @@
-"""Riconoscimento dei profili chiusi (loop) nel grafo dello sketch.
+"""Riconoscimento dei profili chiusi (facce) nel grafo dello sketch.
 
-Il grafo è un multigrafo: gli edge sono linee e archi (tra start ed end;
-il centro dell'arco non fa parte del bordo). Vengono riconosciuti i cicli
-semplici — componenti connesse in cui ogni punto ha grado 2 dopo la
-potatura delle code — inclusi i loop di due soli punti (linea+arco, due
-archi). I cerchi sono profili a sé e non passano da qui.
+Il grafo è un multigrafo planare: gli edge sono linee, archi e curve
+(tra i due estremi; centro dell'arco e maniglie della curva non fanno
+parte del bordo). Dopo aver potato le code (segmenti appesi), si
+enumerano le FACCE MINIME del grafo planare con la traversata degli
+half-edge "gira a destra": questo riconosce anche regioni che
+condividono un lato (due triangoli con la diagonale in comune) o un
+vertice. I cerchi sono profili a sé e non passano da qui.
 
-Limiti correnti: punti di incrocio con grado > 2 e fori (loop annidati)
-arriveranno con trim/booleane.
+Limiti: i fori (loop annidati di componenti separate) non sono trattati
+come tali — restano due facce piene; per i fori si usano le booleane.
 """
 
+import math
 from dataclasses import dataclass
 
 from . import geom
@@ -19,11 +22,23 @@ LINE = 'LINE'
 ARC = 'ARC'
 CUBIC = 'CUBIC'
 
+_EPS_AREA = 1e-9
+
 
 @dataclass
 class Loop:
     points: list[int]             # vertici del bordo in ordine
     edges: list[tuple[str, int]]  # edges[i] collega points[i] → points[(i+1) % n]
+
+
+def loop_signature(loop: Loop) -> str:
+    """Firma canonica del profilo = insieme ordinato dei suoi lati.
+
+    Stabile finché il contorno usa gli stessi lati: serve a legare un
+    valore (es. l'altezza di estrusione) a un profilo che viene
+    ricalcolato a ogni modifica.
+    """
+    return "|".join(sorted(f"{kind}{eid}" for kind, eid in loop.edges))
 
 
 def signed_area(model: SketchModel, point_ids: list[int]) -> float:
@@ -32,8 +47,47 @@ def signed_area(model: SketchModel, point_ids: list[int]) -> float:
                               for p in point_ids])
 
 
+def _departure_dir(model, kind, eid, tail):
+    """Direzione (tangente) con cui un edge lascia il vertice tail."""
+    if kind == LINE:
+        line = model.lines[eid]
+        other = line.b if tail == line.a else line.a
+        p, q = model.points[tail], model.points[other]
+        d = (q.u - p.u, q.v - p.v)
+    elif kind == ARC:
+        arc = model.arcs[eid]
+        c = model.points[arc.center]
+        v = model.points[tail]
+        rx, ry = v.u - c.u, v.v - c.v
+        # l'arco va CCW da start a end: tangente CCW = rot+90 del raggio
+        d = (-ry, rx) if tail == arc.start else (ry, -rx)
+    else:  # CUBIC
+        cubic = model.cubics[eid]
+        handle = cubic.c1 if tail == cubic.p1 else cubic.c2
+        p, h = model.points[tail], model.points[handle]
+        d = (h.u - p.u, h.v - p.v)
+    if abs(d[0]) < 1e-12 and abs(d[1]) < 1e-12:
+        # tangente degenere (maniglia sul punto): ripiega sulla corda
+        return _chord_dir(model, kind, eid, tail)
+    return d
+
+
+def _chord_dir(model, kind, eid, tail):
+    if kind == LINE:
+        line = model.lines[eid]
+        other = line.b if tail == line.a else line.a
+    elif kind == ARC:
+        arc = model.arcs[eid]
+        other = arc.end if tail == arc.start else arc.start
+    else:
+        cubic = model.cubics[eid]
+        other = cubic.p2 if tail == cubic.p1 else cubic.p1
+    p, q = model.points[tail], model.points[other]
+    return (q.u - p.u, q.v - p.v)
+
+
 def find_closed_loops(model: SketchModel) -> list[Loop]:
-    """Ritorna i cicli semplici del grafo linee+archi.
+    """Facce minime del grafo (linee+archi+curve non di costruzione).
 
     Ogni loop parte dal punto con id minimo; l'orientamento NON è
     normalizzato (lo fa tessellate_loop sulla geometria reale).
@@ -56,7 +110,8 @@ def find_closed_loops(model: SketchModel) -> list[Loop]:
         if not cubic.construction:
             add_edge(CUBIC, cubic.id, cubic.p1, cubic.p2)
 
-    # potatura iterativa delle foglie (code, segmenti appesi)
+    # potatura iterativa delle foglie (code, segmenti appesi): resta solo
+    # la parte 2-connessa, dove ogni vertice ha grado ≥ 2
     leaves = [n for n, edges in adjacency.items() if len(edges) <= 1]
     while leaves:
         node = leaves.pop()
@@ -71,59 +126,75 @@ def find_closed_loops(model: SketchModel) -> list[Loop]:
             if len(remaining) <= 1:
                 leaves.append(other)
 
-    loops: list[Loop] = []
-    visited: set[int] = set()
-    for start in sorted(adjacency):
-        if start in visited:
-            continue
-        component: set[int] = set()
-        stack = [start]
-        degree_ok = True
-        while stack:
-            node = stack.pop()
-            if node in component:
-                continue
-            component.add(node)
-            if len(adjacency[node]) != 2:
-                degree_ok = False
-            stack.extend(other for other, _k, _e in adjacency[node]
-                         if other not in component)
-        visited |= component
-        if not degree_ok or len(component) < 2:
-            continue  # incroci (grado != 2): ambiguo, non gestito
+    if not adjacency:
+        return []
 
-        # percorri il ciclo senza riusare gli edge (gestisce i multigrafi)
-        first = min(component)
-        first_edge = min(adjacency[first], key=lambda e: e[2])
-        used_edges = {first_edge[2]}
-        loop_points = [first]
-        loop_edges = [(first_edge[1], first_edge[2])]
-        current = first_edge[0]
-        while current != first:
-            loop_points.append(current)
-            other, kind, eid = next(
-                e for e in adjacency[current] if e[2] not in used_edges)
-            used_edges.add(eid)
-            loop_edges.append((kind, eid))
-            current = other
-        loops.append(Loop(loop_points, loop_edges))
+    # half-edge: (tail, head, kind, eid); indice nel vettore = id half-edge.
+    # twin di ogni edge: i due half-edge con lo stesso eid e tail/head scambiati.
+    half_edges = []          # lista di dict
+    outgoing: dict[int, list[int]] = {}  # vertice → indici half-edge uscenti
+    twin: dict[int, int] = {}            # indice half-edge → indice gemello
+    seen_edge: dict[int, int] = {}       # eid → indice del primo half-edge
+
+    for tail, edges in adjacency.items():
+        for other, kind, eid in edges:
+            dx, dy = _departure_dir(model, kind, eid, tail)
+            idx = len(half_edges)
+            half_edges.append({'tail': tail, 'head': other,
+                               'kind': kind, 'eid': eid,
+                               'angle': math.atan2(dy, dx)})
+            outgoing.setdefault(tail, []).append(idx)
+            if eid in seen_edge:
+                twin[idx] = seen_edge[eid]
+                twin[seen_edge[eid]] = idx
+            else:
+                seen_edge[eid] = idx
+
+    for v in outgoing:
+        outgoing[v].sort(key=lambda i: half_edges[i]['angle'])
+
+    def next_half_edge(h):
+        """Prossimo half-edge della faccia: vicino orario del gemello."""
+        head = half_edges[h]['head']
+        t = twin[h]
+        ring = outgoing[head]
+        pos = ring.index(t)
+        return ring[(pos - 1) % len(ring)]
+
+    loops: list[Loop] = []
+    used = set()
+    for start in range(len(half_edges)):
+        if start in used:
+            continue
+        seq = []
+        h = start
+        while h not in used:
+            used.add(h)
+            seq.append(h)
+            h = next_half_edge(h)
+            if h == start:
+                break
+        points = [half_edges[i]['tail'] for i in seq]
+        edges_seq = [(half_edges[i]['kind'], half_edges[i]['eid']) for i in seq]
+        if len(points) < 2:
+            continue
+        # area VERA del bordo (curve incluse) nell'ordine di traversata:
+        # le facce interne risultano antiorarie (area > 0); la faccia
+        # esterna gira in senso orario (area < 0) e viene scartata.
+        area = geom.polygon_area(_loop_boundary(model, points, edges_seq))
+        if area > _EPS_AREA:
+            loops.append(_rotate_to_min(points, edges_seq))
 
     return loops
 
 
-def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]:
-    """Coordinate del bordo del loop, archi discretizzati, antiorario.
-
-    L'orientamento viene normalizzato sulla geometria tessellata (area
-    positiva → normale della faccia verso +Z), che resta corretto anche
-    per loop di due punti dove il poligono dei vertici è degenere.
-    """
+def _loop_boundary(model, points, edges):
+    """Coordinate del bordo nell'ordine dato (archi e curve discretizzati)."""
     coords: list[tuple[float, float]] = []
-    count = len(loop.points)
-    for i, pid in enumerate(loop.points):
+    for i, pid in enumerate(points):
         p = model.points[pid]
         coords.append((p.u, p.v))
-        kind, eid = loop.edges[i]
+        kind, eid = edges[i]
         if kind == ARC:
             arc = model.arcs[eid]
             center = model.points[arc.center]
@@ -133,7 +204,7 @@ def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]
                                   (end.u, end.v))
             if pid == arc.end:  # arco percorso al contrario nel loop
                 pts = pts[::-1]
-            coords.extend(pts[1:-1])  # gli estremi sono già vertici del loop
+            coords.extend(pts[1:-1])
         elif kind == CUBIC:
             cubic = model.cubics[eid]
             pts = geom.cubic_points(
@@ -142,6 +213,23 @@ def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]
             if pid == cubic.p2:  # curva percorsa al contrario nel loop
                 pts = pts[::-1]
             coords.extend(pts[1:-1])
-    if count and geom.polygon_area(coords) < 0:
+    return coords
+
+
+def _rotate_to_min(points, edges):
+    """Ruota il loop perché parta dal punto con id minimo (determinismo)."""
+    k = points.index(min(points))
+    return Loop(points[k:] + points[:k], edges[k:] + edges[:k])
+
+
+def tessellate_loop(model: SketchModel, loop: Loop) -> list[tuple[float, float]]:
+    """Coordinate del bordo del loop, archi e curve discretizzati, antiorario.
+
+    L'orientamento viene normalizzato sulla geometria tessellata (area
+    positiva → normale della faccia verso +Z), che resta corretto anche
+    per loop di due punti dove il poligono dei vertici è degenere.
+    """
+    coords = _loop_boundary(model, loop.points, loop.edges)
+    if coords and geom.polygon_area(coords) < 0:
         coords.reverse()
     return coords

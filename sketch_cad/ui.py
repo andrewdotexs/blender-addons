@@ -34,11 +34,8 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             if source is not None:
                 box = layout.box()
                 box.label(text=f"Mesh estrusa da: {source.name}", icon='LINKED')
-                mod = convert.solid_modifier(obj)
-                if mod is not None and mod.node_group is not None:
-                    identifier = convert.socket_identifier(mod.node_group, "Depth")
-                    if identifier is not None:
-                        box.prop(mod, f'["{identifier}"]', text="Profondità")
+                box.label(text="Le altezze si modificano sullo sketch",
+                          icon='INFO')
                 box.operator("sketch_cad.edit_linked_sketch", icon='GREASEPENCIL')
                 box.operator("sketch_cad.consolidate", icon='CHECKMARK')
             else:
@@ -114,9 +111,20 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             op.constraint_id = c.id
 
         solid = layout.box()
-        n_profiles = len(obj.data.polygons)
-        label = "1 profilo chiuso" if n_profiles == 1 else f"{n_profiles} profili chiusi"
+        profiles = data.profiles
+        n = len(profiles)
+        label = "1 profilo chiuso" if n == 1 else f"{n} profili chiusi"
         solid.label(text=label, icon='MESH_DATA')
+        solid.prop(data, "default_height", text="Altezza predef.")
+        # lista profili: altezza per-profilo + escludi dall'estrusione
+        for i, p in enumerate(profiles):
+            row = solid.row(align=True)
+            row.label(text=f"#{i + 1}", icon='MESH_DATA')
+            sub = row.row(align=True)
+            sub.enabled = not p.excluded
+            sub.prop(p, "height", text="")
+            row.prop(p, "excluded", text="", icon='HIDE_ON' if p.excluded
+                     else 'HIDE_OFF')
         solid.operator("sketch_cad.extrude", icon='MOD_SOLIDIFY')
         target = data.target_object
         if target is not None:
@@ -126,11 +134,6 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
 
         linked_meshes = convert.linked_meshes_of(context, obj)
         if linked_meshes:
-            mod = convert.solid_modifier(linked_meshes[0])
-            if mod is not None and mod.node_group is not None:
-                identifier = convert.socket_identifier(mod.node_group, "Depth")
-                if identifier is not None:
-                    solid.prop(mod, f'["{identifier}"]', text="Profondità")
             solid.operator("sketch_cad.back_to_linked",
                            text=f"Torna a {linked_meshes[0].name}",
                            icon='LOOP_BACK')

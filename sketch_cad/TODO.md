@@ -20,11 +20,13 @@
 
 - 🔜 **Diventa la feature "Dividi" (punto 3 qui sotto)** — Disegnando B dal punto medio di A, il segmento A NON si divide in A' e A'': il punto medio è un punto *vincolato sopra* A, che resta un'unica entità (è ciò che mantiene la parametricità). Per questo "il punto medio di A'" non esiste. Soluzione: operatore esplicito **Dividi** (lo Split/Break dei CAD) — vedi sotto.
 
-- Errore funzionalità "Curva"
-![err001](..\static\images\err001.png) 
+- ✅ **Risolto (Slice 18, 8234733)** — Errore funzionalità "Curva"
+![err001](..\static\images\err001.png)
+  → *`NameError: '_snap_suffix' is not defined`: la funzione era referenziata dal tool Curva ma mai definita (il tool Linea usava un'espressione inline). Lo Slice 18 l'ha promossa a funzione di modulo (con `_construction_suffix`), usata da tutti e 4 i tool. Lo smoke non lo coglieva: esercita le API del model, non i modali*
 
-- Se vengono creati due o più profili chiusi (come in foto), permettere l'estrusione di tutti i profili con la possibilità di applicare e/o modificare il valore in altezza per ciascuno
+- ✅ **Risolto (Slice 19)** — Se vengono creati due o più profili chiusi (come in foto), permettere l'estrusione di tutti i profili con la possibilità di applicare e/o modificare il valore in altezza per ciascuno
 ![bug004](..\static\images\bug004.png)
+  → *(a) riconoscimento delle facce minime di un grafo planare (regioni che condividono lato/vertice: due triangoli con la diagonale → 2 profili). (b) altezza per-profilo via attributo per-faccia letto dal Geometry Nodes, con lista profili nel pannello (altezza editabile + escludi). Chiude anche la voce "lista profili rimovibili"*
 
 ## Migliorie (priorità media)
 
@@ -40,7 +42,8 @@
 - ✅ **Risolto (Slice 15, a737880)** — Ingrandire il font delle dimensioni
   → *13 → 16 px (costante FONT_SIZE in overlay.py)*
 
-- Aggiungere una lista di tutti i profili chiusi con la possibilità di rimuoverli
+- ✅ **Risolto (Slice 19)** — Aggiungere una lista di tutti i profili chiusi con la possibilità di rimuoverli
+  → *lista profili nel pannello con altezza editabile e interruttore "escludi" per ciascuno*
 
 - Aggiungere una ricerca parametri nella sezione parametri
 

@@ -72,8 +72,9 @@ def test_due_loop_disgiunti():
             == {frozenset(sq), frozenset({a, b, c})})
 
 
-def test_incrocio_grado_quattro_non_gestito():
-    # Due triangoli che condividono un vertice (farfalla): ambiguo, per ora skip
+def test_farfalla_due_triangoli_su_vertice_condiviso():
+    # Due triangoli che condividono solo il vertice centrale (grado 4):
+    # il riconoscimento planare li separa in due facce.
     m = SketchModel()
     center = m.add_point(0.0, 0.0)
     a = m.add_point(-1.0, 1.0)
@@ -86,7 +87,50 @@ def test_incrocio_grado_quattro_non_gestito():
     m.add_line(center, c)
     m.add_line(c, d)
     m.add_line(d, center)
-    assert find_closed_loops(m) == []
+    loops = find_closed_loops(m)
+    assert len(loops) == 2
+    assert ({frozenset(lp.points) for lp in loops}
+            == {frozenset({center, a, b}), frozenset({center, c, d})})
+
+
+def test_due_triangoli_lato_condiviso():
+    # Caso bug004: quadrilatero con la diagonale → due facce triangolari
+    # che condividono il lato diagonale (vertici di grado 3).
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(2.0, 0.0)
+    c = m.add_point(2.0, 2.0)
+    d = m.add_point(0.0, 2.0)
+    m.add_line(a, b)
+    m.add_line(b, c)
+    m.add_line(c, d)
+    m.add_line(d, a)
+    m.add_line(a, c)  # diagonale condivisa
+    loops = find_closed_loops(m)
+    assert len(loops) == 2
+    assert ({frozenset(lp.points) for lp in loops}
+            == {frozenset({a, b, c}), frozenset({a, c, d})})
+    # la diagonale appartiene a entrambe le facce
+    diag_count = sum(1 for lp in loops
+                     for kind, eid in lp.edges
+                     if {a, c} == {m.lines[eid].a, m.lines[eid].b})
+    assert diag_count == 2
+
+
+def test_loop_signature_stabile_e_per_lati():
+    from core.profile import loop_signature
+    m = SketchModel()
+    a = m.add_point(0.0, 0.0)
+    b = m.add_point(2.0, 0.0)
+    c = m.add_point(1.0, 1.0)
+    m.add_line(a, b)
+    m.add_line(b, c)
+    m.add_line(c, a)
+    loop = find_closed_loops(m)[0]
+    sig = loop_signature(loop)
+    # firma indipendente dal punto di partenza e ordine di traversata
+    assert loop_signature(find_closed_loops(m)[0]) == sig
+    assert sig.count("|") == 2  # tre lati
 
 
 def test_loop_parte_dal_minimo_e_tessellazione_ccw():

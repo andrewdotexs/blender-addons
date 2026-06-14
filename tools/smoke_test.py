@@ -81,18 +81,17 @@ def test_sketch_cad_persistenza(module_name):
     # triangolo estruso = base + 3 lati + top
     assert len(eval_mesh.polygons) == 5, f"attese 5 facce estruse, trovate {len(eval_mesh.polygons)}"
     zmax = max(v.co.z for v in eval_mesh.vertices)
-    assert abs(zmax - 0.2) < 1e-6, f"depth di default non applicato: zmax={zmax}"
+    assert abs(zmax - 0.2) < 1e-6, f"altezza di default non applicata: zmax={zmax}"
 
-    # parametrico: cambio Depth → il solido si aggiorna
-    identifier = pkg.convert.socket_identifier(mod.node_group, "Depth")
-    assert identifier is not None, "socket Depth non trovato"
-    mod[identifier] = 0.7
-    solid_obj.update_tag()
-    depsgraph.update()
+    # parametrico: cambio l'altezza del profilo → il solido si aggiorna
+    assert len(obj.sketch_cad.profiles) == 1, "profilo non sincronizzato"
+    obj.sketch_cad.profiles[0].height = 0.7
+    pkg.convert.rebuild_profile_mesh(obj)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
     eval_mesh = solid_obj.evaluated_get(depsgraph).data
     zmax = max(v.co.z for v in eval_mesh.vertices)
-    assert abs(zmax - 0.7) < 1e-6, f"depth modificato non applicato: zmax={zmax}"
-    print("OK: sketch_cad estrusione GN parametrica")
+    assert abs(zmax - 0.7) < 1e-6, f"altezza per-profilo non applicata: zmax={zmax}"
+    print("OK: sketch_cad estrusione per-profilo parametrica")
 
     # Slice 3: solver py-slvs dalla wheel bundled + vincoli persistenti
     assert pkg.core.solver.available(), \
@@ -283,14 +282,13 @@ def test_sketch_cad_persistenza(module_name):
 
     # estrusione verso l'interno + modificatore Boolean NATIVO sul bersaglio:
     # è il workflow utente dal modello "sketch sempre 2D"
+    # altezza negativa = estrusione verso l'interno (dentro il cubo)
+    sk.sketch_cad.default_height = -0.2
     bpy.ops.sketch_cad.extrude()
     sk_solid = bpy.context.view_layer.objects.active
     assert pkg.convert.linked_source(sk_solid) == sk, "mesh estrusa non collegata"
     assert len(sk.modifiers) == 0, "lo sketch deve restare un puro disegno 2D"
-    ext_mod = pkg.convert.solid_modifier(sk_solid)
-    ident = pkg.convert.socket_identifier(ext_mod.node_group, "Depth")
-    ext_mod[ident] = -0.2  # dentro il cubo
-    sk_solid.update_tag()
+    assert sk.sketch_cad.profiles[0].height < 0, "altezza negativa non applicata"
 
     bool_mod = cube.modifiers.new("Boolean", 'BOOLEAN')
     bool_mod.operation = 'DIFFERENCE'
@@ -612,6 +610,43 @@ def test_sketch_cad_persistenza(module_name):
     n = pkg.convert.rebuild_profile_mesh(obj10)
     assert n == 1, f"il triangolo pieno doveva chiudere un profilo: {n}"
     print("OK: sketch_cad linee di costruzione (escluse dai profili + round-trip)")
+
+    # Slice 19: profili multipli (lato condiviso) con altezze individuali
+    bpy.ops.sketch_cad.new_sketch()
+    obj11 = bpy.context.view_layer.objects.active
+    model32 = pkg.props.load_model(obj11)
+    qa = model32.add_point(0.0, 0.0)
+    qb = model32.add_point(2.0, 0.0)
+    qc = model32.add_point(2.0, 2.0)
+    qd = model32.add_point(0.0, 2.0)
+    model32.add_line(qa, qb)
+    model32.add_line(qb, qc)
+    model32.add_line(qc, qd)
+    model32.add_line(qd, qa)
+    model32.add_line(qa, qc)  # diagonale → due triangoli (bug004)
+    pkg.props.save_model(model32, obj11)
+    n = pkg.convert.rebuild_profile_mesh(obj11)
+    assert n == 2, f"i due triangoli con diagonale dovevano dare 2 profili: {n}"
+    assert len(obj11.sketch_cad.profiles) == 2, "profili non sincronizzati"
+
+    # altezze diverse per i due profili
+    bpy.ops.sketch_cad.extrude()
+    solid11 = bpy.context.view_layer.objects.active
+    obj11.sketch_cad.profiles[0].height = 0.5
+    obj11.sketch_cad.profiles[1].height = 1.5
+    pkg.convert.rebuild_profile_mesh(obj11)
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    zs = {round(v.co.z, 3) for v in solid11.evaluated_get(depsgraph).data.vertices}
+    assert 0.5 in zs and 1.5 in zs, f"altezze per-profilo non distinte: {zs}"
+
+    # escludi un profilo → estrude solo l'altro
+    obj11.sketch_cad.profiles[0].excluded = True
+    n = pkg.convert.rebuild_profile_mesh(obj11)
+    assert n == 1, f"il profilo escluso doveva sparire dalla mesh: {n}"
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    zs = {round(v.co.z, 3) for v in solid11.evaluated_get(depsgraph).data.vertices}
+    assert 0.5 not in zs and 1.5 in zs, f"esclusione non applicata: {zs}"
+    print("OK: sketch_cad profili multipli con altezze individuali ed esclusione")
 
 
 FUNCTIONAL_TESTS = {

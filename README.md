@@ -77,6 +77,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 16** — curve di Bézier: tool a 4 click (inizio, fine, maniglie) con guide, profili misti linea/arco/curva estrudibili, drag dei punti di controllo, vincolo Tangente (curva-linea e arco-linea nel punto condiviso); trim sulle curve fuori scope
 - [x] **Slice 17** — proietta geometria (stile Fusion): click su lati/vertici di mesh 3D → entità nello sketch bloccate col nuovo vincolo "Bloccato" (punti viola, immuni al drag): riferimenti per snap, vincoli e quote verso i solidi esistenti
 - [x] **Slice 18** — linee di costruzione: flag `construction` su tutte le entità (tratteggiate in viewport, escluse dai profili ma attive per snap e vincoli); toggle `C` nei tool di disegno e operatore per convertire la selezione
+- [x] **Slice 19** — profili multipli: riconoscimento delle facce di un grafo planare (regioni che condividono un lato/vertice, es. due triangoli con la diagonale); estrusione di tutti i profili con **altezza per-profilo** (attributo per-faccia → Geometry Nodes) ed esclusione singola; lista profili nel pannello
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,

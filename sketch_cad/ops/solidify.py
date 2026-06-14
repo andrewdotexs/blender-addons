@@ -41,16 +41,15 @@ def ensure_solid(context, sketch):
     """La mesh estrusa dello sketch (creata se manca).
 
     Migra i file pre-0.14: se lo sketch ha ancora il vecchio modificatore
-    di estrusione, ne eredita la profondità e lo rimuove (lo sketch torna
-    un puro 2D).
+    di estrusione, ne eredita la profondità (come default_height) e lo
+    rimuove (lo sketch torna un puro 2D).
     """
-    legacy_depth = None
     legacy = sketch.modifiers.get(convert.MODIFIER_NAME)
     if legacy is not None:
         if legacy.type == 'NODES' and legacy.node_group is not None:
             identifier = convert.depth_prop_identifier(legacy.node_group)
-            if identifier is not None:
-                legacy_depth = legacy.get(identifier)
+            if identifier is not None and legacy.get(identifier) is not None:
+                sketch.sketch_cad.default_height = abs(legacy[identifier]) or 0.2
         sketch.modifiers.remove(legacy)
 
     meshes = convert.linked_meshes_of(context, sketch)
@@ -65,10 +64,6 @@ def ensure_solid(context, sketch):
     sketch_socket = convert.socket_identifier(mod.node_group, "Sketch")
     if sketch_socket is not None:
         mod[sketch_socket] = sketch
-    if legacy_depth is not None:
-        depth_socket = convert.socket_identifier(mod.node_group, "Depth")
-        if depth_socket is not None:
-            mod[depth_socket] = legacy_depth
     return solid
 
 
