@@ -5,7 +5,7 @@ import bpy
 from .. import convert, pick, props
 from ..core import constraints as C
 from ..core import snap as snap_core
-from ..core import solver, trim
+from ..core import solver, split, trim
 
 
 def _delete_selection(obj) -> tuple[int, int, int] | None:
@@ -219,6 +219,74 @@ class SKETCHCAD_OT_trim(bpy.types.Operator):
         return {'CANCELLED'}
 
 
+class SKETCHCAD_OT_split(bpy.types.Operator):
+    bl_idname = "sketch_cad.split"
+    bl_label = "Dividi"
+    bl_description = (
+        "Spezza una linea o un arco nel punto cliccato in due entità "
+        "distinte con un punto condiviso (i vincoli sull'entità divisa "
+        "vengono rimossi)"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        self.split_count = 0
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('KNIFE')
+        context.workspace.status_text_set(
+            "Click sul punto in cui dividere una linea o un arco | "
+            "Click dx / Esc: termina")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                self._click(context, event)
+                return {'RUNNING_MODAL'}
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context)
+        return {'RUNNING_MODAL'}
+
+    def _click(self, context, event):
+        uv = pick.mouse_to_plane(context, event, self.obj)
+        if uv is None:
+            return
+        model = props.load_model(self.obj)
+        eid = pick.line_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            eid = pick.circular_under_mouse(context, event, self.obj, model)
+        if eid is None:
+            return
+        if eid in model.circles or eid in model.cubics:
+            self.report({'WARNING'}, "Dividi vale solo per linee e archi")
+            return
+        if split.split_at(model, eid, *uv):
+            props.save_model(model, self.obj)
+            convert.rebuild_profile_mesh(self.obj)
+            self.split_count += 1
+            context.area.tag_redraw()
+
+    def _finish(self, context):
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        if self.split_count:
+            self.report({'INFO'}, f"Divise {self.split_count} entità")
+            return {'FINISHED'}
+        return {'CANCELLED'}
+
+
 class SKETCHCAD_OT_move_point(bpy.types.Operator):
     bl_idname = "sketch_cad.move_point"
     bl_label = "Muovi punto"
@@ -367,6 +435,7 @@ _classes = (
     SKETCHCAD_OT_delete_selected,
     SKETCHCAD_OT_toggle_construction,
     SKETCHCAD_OT_trim,
+    SKETCHCAD_OT_split,
     SKETCHCAD_OT_move_point,
 )
 

@@ -648,6 +648,30 @@ def test_sketch_cad_persistenza(module_name):
     assert 0.5 not in zs and 1.5 in zs, f"esclusione non applicata: {zs}"
     print("OK: sketch_cad profili multipli con altezze individuali ed esclusione")
 
+    # Slice 20: Dividi — spezza una linea e rendi reale il punto medio di metà
+    bpy.ops.sketch_cad.new_sketch()
+    obj12 = bpy.context.view_layer.objects.active
+    model33 = pkg.props.load_model(obj12)
+    sa = model33.add_point(0.0, 0.0)
+    sb = model33.add_point(4.0, 0.0)
+    seg = model33.add_line(sa, sb)
+    pkg.props.save_model(model33, obj12)
+
+    model34 = pkg.props.load_model(obj12)
+    assert pkg.core.split.split_at(model34, seg, 2.0, 0.0), "split fallito"
+    assert seg not in model34.lines and len(model34.lines) == 2
+    pkg.props.save_model(model34, obj12)
+    # round-trip: le due metà persistono
+    model35 = pkg.props.load_model(obj12)
+    assert len(model35.lines) == 2, "metà non persistite nel .blend props"
+    # il punto medio di una metà ora esiste come geometria reale
+    left = min(model35.lines.values(),
+               key=lambda l: min(model35.points[l.a].u, model35.points[l.b].u))
+    mid = ((model35.points[left.a].u + model35.points[left.b].u) / 2,
+           (model35.points[left.a].v + model35.points[left.b].v) / 2)
+    assert mid == (1.0, 0.0), f"punto medio della metà errato: {mid}"
+    print("OK: sketch_cad Dividi (split di linea con punto condiviso)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

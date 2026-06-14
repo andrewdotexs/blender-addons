@@ -65,8 +65,9 @@
    Flag `construction` sulle entità: disegnate tratteggiate/colorate diverse, **escluse dai profili** (niente estrusione) ma piene partecipanti a snap e vincoli. Toggle nel tool di disegno o nel pannello per convertire entità esistenti.
    → *implementato: flag su linee/cerchi/archi/curve; tratteggiate in viewport; escluse da find_closed_loops e dai cerchi-profilo; tasto `C` nei 4 tool di disegno + operatore "Costruzione on/off" sulla selezione*
 
-3. **Dividi (Split/Break)**
+3. ✅ **Risolto (Slice 20)** — **Dividi (Split/Break)**
    Operatore esplicito che spezza una linea (o un arco) nel punto cliccato, creando due entità reali con un punto condiviso — risolve il caso "voglio il punto medio di metà segmento": prima dividi A in A′/A″, poi i loro punti medi esistono. (La matematica c'è già nel trim: è un taglio senza rimozione. I vincoli sull'entità divisa vengono rimossi, come nel trim.)
+   → *implementato in core/split.py (linee e archi; cerchi/curve segnalati come non divisibili); operatore modale "Dividi" accanto a "Taglia"; eredita il flag costruzione*
 
 4. **Altre funzionalità CAD da valutare** (punti separati, da prioritizzare assieme):
    - **Fillet/chamfer 2D** — raccordo automatico tra due linee che condividono un estremo: arco tangente + accorciamento; abbiamo già archi e tangenze
