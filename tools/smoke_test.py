@@ -752,6 +752,25 @@ def test_sketch_cad_persistenza(module_name):
     assert min(zs) < -1.5 and max(zs) > 1.5, f"Z non revolto: [{min(zs)},{max(zs)}]"
     print("OK: sketch_cad Revolve (solido di rivoluzione con Screw)")
 
+    # Slice 24: Offset di un quadrato → loop parallelo + round-trip
+    bpy.ops.sketch_cad.new_sketch()
+    obj16 = bpy.context.view_layer.objects.active
+    model43 = pkg.props.load_model(obj16)
+    op = [model43.add_point(0.0, 0.0), model43.add_point(2.0, 0.0),
+          model43.add_point(2.0, 2.0), model43.add_point(0.0, 2.0)]
+    olines = {model43.add_line(op[k], op[(k + 1) % 4]) for k in range(4)}
+    pkg.props.save_model(model43, obj16)
+
+    model44 = pkg.props.load_model(obj16)
+    n = pkg.core.offset.offset_lines(model44, olines, 0.5)
+    assert n == 4, f"offset non creato: {n}"
+    pkg.props.save_model(model44, obj16)
+    model45 = pkg.props.load_model(obj16)
+    assert len(model45.lines) == 8, "offset non persistito"
+    coords = {(round(p.u, 4), round(p.v, 4)) for p in model45.points.values()}
+    assert (-0.5, -0.5) in coords and (2.5, 2.5) in coords, "offset esterno errato"
+    print("OK: sketch_cad Offset di profilo (loop parallelo)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

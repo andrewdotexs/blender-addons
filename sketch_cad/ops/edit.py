@@ -6,6 +6,7 @@ from .. import convert, pick, props
 from ..core import constraints as C
 from ..core import fillet as fillet_core
 from ..core import mirror as mirror_core
+from ..core import offset as offset_core
 from ..core import snap as snap_core
 from ..core import solver, split, trim
 
@@ -349,6 +350,43 @@ class SKETCHCAD_OT_mirror(bpy.types.Operator):
         context.area.tag_redraw()
 
 
+class SKETCHCAD_OT_offset(bpy.types.Operator):
+    bl_idname = "sketch_cad.offset"
+    bl_label = "Offset profilo"
+    bl_description = (
+        "Crea una copia parallela del loop chiuso di linee selezionato a "
+        "una distanza (positiva = esterno, negativa = interno)"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    distance: bpy.props.FloatProperty(name="Distanza", default=0.2,
+                                      subtype='DISTANCE')
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def execute(self, context):
+        obj = context.active_object
+        model = props.load_model(obj)
+        line_ids = {i for i in model.selection if i in model.lines}
+        if not line_ids:
+            self.report({'WARNING'}, "Seleziona le linee di un loop chiuso")
+            return {'CANCELLED'}
+        n = offset_core.offset_lines(model, line_ids, self.distance)
+        if n == 0:
+            self.report({'WARNING'},
+                        "Le linee selezionate non formano un loop chiuso valido")
+            return {'CANCELLED'}
+        model.selection.clear()
+        props.save_model(model, obj)
+        convert.resolve_and_update(obj)
+        context.area.tag_redraw()
+        self.report({'INFO'}, f"Offset creato ({n} lati)")
+        return {'FINISHED'}
+
+
 class _CornerOpBase(bpy.types.Operator):
     """Modale comune di raccordo/smusso: click su un vertice tra due linee."""
 
@@ -583,6 +621,7 @@ _classes = (
     SKETCHCAD_OT_fillet,
     SKETCHCAD_OT_chamfer,
     SKETCHCAD_OT_mirror,
+    SKETCHCAD_OT_offset,
     SKETCHCAD_OT_move_point,
 )
 

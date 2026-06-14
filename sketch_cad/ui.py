@@ -66,7 +66,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         row = box.row(align=True)
         row.operator("sketch_cad.fillet", text="Raccordo", icon='SPHERECURVE')
         row.operator("sketch_cad.chamfer", text="Smusso", icon='MOD_BEVEL')
-        box.operator("sketch_cad.mirror", icon='MOD_MIRROR')
+        row = box.row(align=True)
+        row.operator("sketch_cad.mirror", text="Specchia", icon='MOD_MIRROR')
+        row.operator("sketch_cad.offset", text="Offset", icon='MOD_OFFSET')
         box.operator("sketch_cad.project_geometry", icon='MOD_SHRINKWRAP')
 
         n_selected = (sum(1 for p in data.points if p.selected)
