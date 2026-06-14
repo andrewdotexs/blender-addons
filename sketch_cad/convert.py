@@ -17,6 +17,7 @@ NODE_GROUP_NAME = "SketchCAD Extrude"    # legacy
 LINKED_GROUP_NAME = "SketchCAD Linked"   # legacy: mesh collegata senza estrusione
 SOLID_GROUP_PREFIX = "SketchCAD Solid"   # riconoscimento (anche vecchi gruppi)
 SOLID_GROUP_NAME = "SketchCAD Solid v2"  # mesh estrusa: estrusione per-faccia
+REVOLVE_GROUP_NAME = "SketchCAD Revolve"  # profilo (solo bordo) per lo Screw
 HEIGHT_ATTR = "scad_height"              # attributo faccia: altezza di estrusione
 
 
@@ -178,6 +179,37 @@ def get_or_create_solid_group():
     return group
 
 
+def get_or_create_revolve_group():
+    """Node group del profilo per la rivoluzione: lo sketch via Object Info,
+    privato delle facce (resta il bordo) che lo Screw poi revolve."""
+    group = bpy.data.node_groups.get(REVOLVE_GROUP_NAME)
+    if group is not None:
+        return group
+
+    group = bpy.data.node_groups.new(REVOLVE_GROUP_NAME, 'GeometryNodeTree')
+    group.interface.new_socket(
+        "Sketch", in_out='INPUT', socket_type='NodeSocketObject')
+    group.interface.new_socket(
+        "Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+
+    group_in = group.nodes.new('NodeGroupInput')
+    group_in.location = (-400, 0)
+    group_out = group.nodes.new('NodeGroupOutput')
+    group_out.location = (200, 0)
+    info = group.nodes.new('GeometryNodeObjectInfo')
+    info.location = (-200, 0)
+    info.transform_space = 'RELATIVE'
+    delete = group.nodes.new('GeometryNodeDeleteGeometry')
+    delete.location = (0, 0)
+    delete.domain = 'FACE'
+    delete.mode = 'ONLY_FACE'  # toglie le facce, tiene bordi e vertici
+
+    group.links.new(group_in.outputs["Sketch"], info.inputs["Object"])
+    group.links.new(info.outputs["Geometry"], delete.inputs["Geometry"])
+    group.links.new(delete.outputs["Geometry"], group_out.inputs["Geometry"])
+    return group
+
+
 def sketches_collection(context):
     """La collection "Sketches" (creata se manca): casa di tutti gli sketch."""
     coll = bpy.data.collections.get("Sketches")
@@ -213,7 +245,8 @@ def solid_modifier(obj):
     for mod in obj.modifiers:
         if (mod.type == 'NODES' and mod.node_group is not None
                 and (mod.node_group.name.startswith(SOLID_GROUP_PREFIX)
-                     or mod.node_group.name.startswith(LINKED_GROUP_NAME))):
+                     or mod.node_group.name.startswith(LINKED_GROUP_NAME)
+                     or mod.node_group.name.startswith(REVOLVE_GROUP_NAME))):
             return mod
     return None
 

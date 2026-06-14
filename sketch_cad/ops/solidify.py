@@ -7,9 +7,12 @@ booleane usano quella mesh come operando. "Consolida" la trasforma in
 mesh pura e scollegata.
 """
 
-import bpy
+import math
 
-from .. import convert
+import bpy
+from mathutils import Matrix, Vector
+
+from .. import convert, pick, props
 
 
 def _move_to_sketches(context, obj):
@@ -94,6 +97,124 @@ class SKETCHCAD_OT_extrude(bpy.types.Operator):
         sketch.hide_set(True)
         self.report({'INFO'}, f"{solid.name} estruso da {sketch.name}")
         return {'FINISHED'}
+
+
+def _axis_empty(context, sketch, axis_line, model):
+    """Empty (parented allo sketch) col Z lungo la linea-asse di rivoluzione."""
+    pa = model.points[axis_line.a]
+    pb = model.points[axis_line.b]
+    direction = Vector((pb.u - pa.u, pb.v - pa.v, 0.0))
+    if direction.length < 1e-9:
+        return None
+    quat = direction.to_track_quat('Z', 'X')
+    name = f"{sketch.name} Asse"
+    empty = bpy.data.objects.get(name)
+    if empty is None or empty.type != 'EMPTY':
+        empty = bpy.data.objects.new(name, None)
+        empty.empty_display_size = 0.3
+        empty.empty_display_type = 'SINGLE_ARROW'
+        convert.sketches_collection(context).objects.link(empty)
+    empty.parent = sketch
+    empty.matrix_parent_inverse.identity()
+    empty.matrix_local = Matrix.LocRotScale(
+        Vector((pa.u, pa.v, 0.0)), quat, Vector((1, 1, 1)))
+    empty.hide_render = True
+    return empty
+
+
+def ensure_revolve(context, sketch, axis_line_id):
+    """La mesh di rivoluzione dello sketch (creata se manca)."""
+    model = props.load_model(sketch)
+    axis_line = model.lines.get(axis_line_id)
+    if axis_line is None:
+        return None
+    empty = _axis_empty(context, sketch, axis_line, model)
+    if empty is None:
+        return None
+
+    existing = next((o for o in convert.linked_meshes_of(context, sketch)
+                     if any(m.type == 'SCREW' for m in o.modifiers)), None)
+    if existing is not None:
+        existing["sketch_cad_revolve_axis"] = axis_line_id
+        screw = next(m for m in existing.modifiers if m.type == 'SCREW')
+        screw.object = empty
+        return existing
+
+    mesh = bpy.data.meshes.new(f"{sketch.name} Revolve")
+    obj = bpy.data.objects.new(f"{sketch.name} Revolve", mesh)
+    convert.normal_collection(context).objects.link(obj)
+    mod = obj.modifiers.new("SketchCAD Revolve", 'NODES')
+    mod.node_group = convert.get_or_create_revolve_group()
+    sketch_socket = convert.socket_identifier(mod.node_group, "Sketch")
+    if sketch_socket is not None:
+        mod[sketch_socket] = sketch
+    screw = obj.modifiers.new("Screw", 'SCREW')
+    screw.axis = 'Z'
+    screw.object = empty
+    screw.angle = math.radians(360)
+    screw.steps = 48
+    screw.render_steps = 48
+    screw.use_merge_vertices = True
+    obj["sketch_cad_revolve_axis"] = axis_line_id
+    return obj
+
+
+class SKETCHCAD_OT_revolve(bpy.types.Operator):
+    bl_idname = "sketch_cad.revolve"
+    bl_label = "Rivoluzione"
+    bl_description = (
+        "Crea un solido di rivoluzione facendo ruotare i profili attorno a "
+        "una linea-asse: click sulla linea che fa da asse"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.sketch = context.active_object
+        if convert.rebuild_profile_mesh(self.sketch) == 0:
+            self.report({'WARNING'}, "Nessun profilo chiuso nello sketch")
+            return {'CANCELLED'}
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        context.workspace.status_text_set(
+            "Rivoluzione: click sulla linea-asse | Click dx / Esc: annulla")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                model = props.load_model(self.sketch)
+                axis = pick.line_under_mouse(context, event, self.sketch, model)
+                if axis is None:
+                    return {'RUNNING_MODAL'}
+                solid = ensure_revolve(context, self.sketch, axis)
+                self._finish(context)
+                if solid is None:
+                    self.report({'ERROR'}, "Asse non valido")
+                    return {'CANCELLED'}
+                _move_to_sketches(context, self.sketch)
+                _activate(context, solid)
+                self.sketch.hide_set(True)
+                self.report({'INFO'}, f"{solid.name} per rivoluzione")
+                return {'FINISHED'}
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                self._finish(context)
+                return {'CANCELLED'}
+        return {'RUNNING_MODAL'}
+
+    def _finish(self, context):
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
 
 
 class SKETCHCAD_OT_consolidate(bpy.types.Operator):
@@ -209,6 +330,7 @@ class SKETCHCAD_OT_back_to_linked(bpy.types.Operator):
 
 _classes = (
     SKETCHCAD_OT_extrude,
+    SKETCHCAD_OT_revolve,
     SKETCHCAD_OT_consolidate,
     SKETCHCAD_OT_edit_linked_sketch,
     SKETCHCAD_OT_back_to_linked,

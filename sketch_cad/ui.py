@@ -133,7 +133,9 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             sub.prop(p, "height", text="")
             row.prop(p, "excluded", text="", icon='HIDE_ON' if p.excluded
                      else 'HIDE_OFF')
-        solid.operator("sketch_cad.extrude", icon='MOD_SOLIDIFY')
+        row = solid.row(align=True)
+        row.operator("sketch_cad.extrude", text="Estrudi", icon='MOD_SOLIDIFY')
+        row.operator("sketch_cad.revolve", text="Rivoluzione", icon='MOD_SCREW')
         target = data.target_object
         if target is not None:
             # provenienza dello "Sketch su faccia": per le booleane si usa

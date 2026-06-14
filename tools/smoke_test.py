@@ -719,6 +719,39 @@ def test_sketch_cad_persistenza(module_name):
         "punti riflessi assenti"
     print("OK: sketch_cad Mirror (copia speculare rispetto a un asse)")
 
+    # Slice 23: Revolve — profilo offset dall'asse Y → solido di rivoluzione
+    bpy.ops.sketch_cad.new_sketch()
+    obj15 = bpy.context.view_layer.objects.active
+    model42 = pkg.props.load_model(obj15)
+    # asse di rivoluzione = linea verticale x=0 (di costruzione)
+    raxa = model42.add_point(0.0, -1.0)
+    raxb = model42.add_point(0.0, 2.0)
+    raxis = model42.add_line(raxa, raxb, construction=True)
+    # profilo quadrato a destra dell'asse: x da 1 a 2, y da 0 a 1
+    rp = [model42.add_point(1.0, 0.0), model42.add_point(2.0, 0.0),
+          model42.add_point(2.0, 1.0), model42.add_point(1.0, 1.0)]
+    for k in range(4):
+        model42.add_line(rp[k], rp[(k + 1) % 4])
+    pkg.props.save_model(model42, obj15)
+    assert pkg.convert.rebuild_profile_mesh(obj15) == 1, "profilo da revolve mancante"
+
+    bpy.ops.object.select_all(action='DESELECT')
+    obj15.select_set(True)
+    bpy.context.view_layer.objects.active = obj15
+    revolve = pkg.ops.solidify.ensure_revolve(bpy.context, obj15, raxis)
+    assert revolve is not None, "revolve non creato"
+    assert any(m.type == 'SCREW' for m in revolve.modifiers), "Screw mancante"
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    rmesh = revolve.evaluated_get(depsgraph).data
+    assert len(rmesh.vertices) > 0, "rivoluzione vuota"
+    xs = [v.co.x for v in rmesh.vertices]
+    zs = [v.co.z for v in rmesh.vertices]
+    # rivoluzione attorno all'asse verticale: il profilo (x∈[1,2]) genera
+    # un anello che spazia da -2 a 2 sia in X che in Z
+    assert min(xs) < -1.5 and max(xs) > 1.5, f"X non revolto: [{min(xs)},{max(xs)}]"
+    assert min(zs) < -1.5 and max(zs) > 1.5, f"Z non revolto: [{min(zs)},{max(zs)}]"
+    print("OK: sketch_cad Revolve (solido di rivoluzione con Screw)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,
