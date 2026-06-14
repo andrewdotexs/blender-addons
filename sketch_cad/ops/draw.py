@@ -27,6 +27,21 @@ def _apply_snap_result(op, result):
         op.snap_targets = result.targets
 
 
+def _snap_suffix(op):
+    """Suffisso per lo status bar col tipo di snap attivo."""
+    kind = getattr(op, 'snap_kind', None)
+    if kind is not None:
+        return f"  —  Snap: {snap_core.LABELS.get(kind, kind)}"
+    return ""
+
+
+def _construction_suffix(op):
+    """Suffisso per lo status bar quando si disegna geometria di costruzione."""
+    if getattr(op, 'construction', False):
+        return "  —  COSTRUZIONE"
+    return ""
+
+
 def _place_snapped_point(op):
     """Punto per la posizione corrente: riusa il punto agganciato oppure ne
     crea uno nuovo con i vincoli automatici dello snap."""
@@ -81,6 +96,7 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
         self.snap_kind = None    # tipo di snap attivo (core.snap)
         self.snap_targets = None  # entità per i vincoli automatici
         self.lines_added = 0
+        self.construction = False
 
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_preview, (self,), 'WINDOW', 'POST_VIEW')
@@ -92,10 +108,10 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
 
     def _update_status(self, context):
         text = ("Click: aggiungi punto | click sul punto iniziale: chiudi "
-                "profilo | Ctrl: griglia | Click dx / Invio / Esc: termina")
-        if self.snap_kind is not None:
-            text += f"  —  Snap: {snap_core.LABELS[self.snap_kind]}"
-        context.workspace.status_text_set(text)
+                "profilo | C: costruzione | Ctrl: griglia | "
+                "Click dx / Invio / Esc: termina")
+        context.workspace.status_text_set(
+            text + _construction_suffix(self) + _snap_suffix(self))
 
     def modal(self, context, event):
         # Navigazione viewport sempre libera
@@ -111,6 +127,10 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
                 if self._place_point():
                     return self._finish(context)
                 context.area.tag_redraw()
+                return {'RUNNING_MODAL'}
+            if event.type == 'C':
+                self.construction = not self.construction
+                self._update_status(context)
                 return {'RUNNING_MODAL'}
             if event.type in {'RIGHTMOUSE', 'ESC', 'RET', 'NUMPAD_ENTER'}:
                 return self._finish(context)
@@ -134,7 +154,8 @@ class SKETCHCAD_OT_draw_line(bpy.types.Operator):
 
         if self.prev_pid is not None and pid != self.prev_pid:
             before = len(self.model.lines)
-            self.model.add_line(self.prev_pid, pid)
+            self.model.add_line(self.prev_pid, pid,
+                                construction=self.construction)
             if len(self.model.lines) > before:
                 self.lines_added += 1
                 # I punti pending diventano persistenti solo qui, insieme
@@ -213,14 +234,20 @@ class SKETCHCAD_OT_draw_circle(bpy.types.Operator):
         self.snap_kind = None
         self.snap_targets = None
         self.created = 0
+        self.construction = False
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_circle_preview, (self,), 'WINDOW', 'POST_VIEW')
         context.window_manager.modal_handler_add(self)
         context.window.cursor_modal_set('CROSSHAIR')
-        context.workspace.status_text_set(
-            "Click: centro | Click dx / Invio / Esc: termina")
+        self._set_status(context)
         self._update_preview(context, event)
         return {'RUNNING_MODAL'}
+
+    def _set_status(self, context):
+        stage = "raggio" if self.center_pid is not None else "centro"
+        context.workspace.status_text_set(
+            f"Click: {stage} | C: costruzione | Click dx / Invio / Esc: "
+            f"termina" + _construction_suffix(self) + _snap_suffix(self))
 
     def modal(self, context, event):
         if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
@@ -231,6 +258,10 @@ class SKETCHCAD_OT_draw_circle(bpy.types.Operator):
         if event.value == 'PRESS':
             if event.type == 'LEFTMOUSE':
                 self._click(context)
+                return {'RUNNING_MODAL'}
+            if event.type == 'C':
+                self.construction = not self.construction
+                self._set_status(context)
                 return {'RUNNING_MODAL'}
             if event.type in {'RIGHTMOUSE', 'ESC', 'RET', 'NUMPAD_ENTER'}:
                 return self._finish(context)
@@ -258,21 +289,20 @@ class SKETCHCAD_OT_draw_circle(bpy.types.Operator):
             return
         if self.center_pid is None:
             self.center_pid = _place_snapped_point(self)
-            context.workspace.status_text_set(
-                "Click: raggio | Click dx / Invio / Esc: termina")
+            self._set_status(context)
             return
         center = self.model.points[self.center_pid]
         radius = math.hypot(self.preview_co[0] - center.u,
                             self.preview_co[1] - center.v)
         if radius < 1e-9:
             return
-        self.model.add_circle(self.center_pid, radius)
+        self.model.add_circle(self.center_pid, radius,
+                              construction=self.construction)
         props.save_model(self.model, self.obj)
         convert.rebuild_profile_mesh(self.obj)
         self.created += 1
         self.center_pid = None
-        context.workspace.status_text_set(
-            "Click: centro | Click dx / Invio / Esc: termina")
+        self._set_status(context)
         context.area.tag_redraw()
 
     def _finish(self, context):
@@ -340,6 +370,7 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
         self.snap_kind = None
         self.snap_targets = None
         self.created = 0
+        self.construction = False
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_arc_preview, (self,), 'WINDOW', 'POST_VIEW')
         context.window_manager.modal_handler_add(self)
@@ -356,7 +387,9 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
         else:
             msg = "Click: punto finale (antiorario)"
         context.workspace.status_text_set(
-            f"{msg} | Esc: annulla arco | Click dx / Invio: termina")
+            f"{msg} | C: costruzione | Esc: annulla arco | "
+            f"Click dx / Invio: termina"
+            + _construction_suffix(self) + _snap_suffix(self))
 
     def modal(self, context, event):
         if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
@@ -367,6 +400,10 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
         if event.value == 'PRESS':
             if event.type == 'LEFTMOUSE':
                 self._click(context, event)
+                return {'RUNNING_MODAL'}
+            if event.type == 'C':
+                self.construction = not self.construction
+                self._set_status(context)
                 return {'RUNNING_MODAL'}
             if event.type == 'ESC':
                 if self.center_pid is not None:
@@ -426,7 +463,8 @@ class SKETCHCAD_OT_draw_arc(bpy.types.Operator):
             end_pid = self._end_point()
             if end_pid is None:
                 return
-            self.model.add_arc(self.center_pid, self.start_pid, end_pid)
+            self.model.add_arc(self.center_pid, self.start_pid, end_pid,
+                               construction=self.construction)
             props.save_model(self.model, self.obj)
             if solver.available():
                 convert.resolve_and_update(self.obj)
@@ -539,6 +577,7 @@ class SKETCHCAD_OT_draw_cubic(bpy.types.Operator):
         self.snap_kind = None
         self.snap_targets = None
         self.created = 0
+        self.construction = False
         self._handle = bpy.types.SpaceView3D.draw_handler_add(
             _draw_cubic_preview, (self,), 'WINDOW', 'POST_VIEW')
         context.window_manager.modal_handler_add(self)
@@ -551,8 +590,9 @@ class SKETCHCAD_OT_draw_cubic(bpy.types.Operator):
         stage = ("Click: inizio della curva", "Click: fine della curva",
                  "Click: maniglia dell'inizio", "Click: maniglia della fine")
         context.workspace.status_text_set(
-            f"{stage[len(self.placed)]} | Esc: annulla curva | "
-            f"Click dx / Invio: termina" + _snap_suffix(self))
+            f"{stage[len(self.placed)]} | C: costruzione | Esc: annulla curva | "
+            f"Click dx / Invio: termina"
+            + _construction_suffix(self) + _snap_suffix(self))
 
     def modal(self, context, event):
         if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
@@ -563,6 +603,10 @@ class SKETCHCAD_OT_draw_cubic(bpy.types.Operator):
         if event.value == 'PRESS':
             if event.type == 'LEFTMOUSE':
                 self._click(context)
+                return {'RUNNING_MODAL'}
+            if event.type == 'C':
+                self.construction = not self.construction
+                self._set_status(context)
                 return {'RUNNING_MODAL'}
             if event.type == 'ESC':
                 if self.placed:
@@ -595,7 +639,8 @@ class SKETCHCAD_OT_draw_cubic(bpy.types.Operator):
         if len(self.placed) == 4:
             p1, p2, c1, c2 = self.placed
             try:
-                self.model.add_cubic(p1, c1, c2, p2)
+                self.model.add_cubic(p1, c1, c2, p2,
+                                     construction=self.construction)
             except (KeyError, ValueError):
                 self.model = props.load_model(self.obj)
             else:

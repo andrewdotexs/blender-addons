@@ -112,6 +112,7 @@ class SketchLineProp(bpy.types.PropertyGroup):
     a: bpy.props.IntProperty()
     b: bpy.props.IntProperty()
     selected: bpy.props.BoolProperty(default=False)
+    construction: bpy.props.BoolProperty(default=False)
 
 
 class SketchCircleProp(bpy.types.PropertyGroup):
@@ -119,6 +120,7 @@ class SketchCircleProp(bpy.types.PropertyGroup):
     center: bpy.props.IntProperty()
     radius: bpy.props.FloatProperty()
     selected: bpy.props.BoolProperty(default=False)
+    construction: bpy.props.BoolProperty(default=False)
 
 
 class SketchArcProp(bpy.types.PropertyGroup):
@@ -127,6 +129,7 @@ class SketchArcProp(bpy.types.PropertyGroup):
     start: bpy.props.IntProperty()
     end: bpy.props.IntProperty()
     selected: bpy.props.BoolProperty(default=False)
+    construction: bpy.props.BoolProperty(default=False)
 
 
 class SketchCubicProp(bpy.types.PropertyGroup):
@@ -136,6 +139,7 @@ class SketchCubicProp(bpy.types.PropertyGroup):
     c2: bpy.props.IntProperty()
     p2: bpy.props.IntProperty()
     selected: bpy.props.BoolProperty(default=False)
+    construction: bpy.props.BoolProperty(default=False)
 
 
 class SketchConstraintProp(bpy.types.PropertyGroup):
@@ -176,20 +180,24 @@ def load_model(obj) -> SketchModel:
         if p.selected:
             model.selection.add(p.id)
     for line in data.lines:
-        model.lines[line.id] = Line(line.id, line.a, line.b)
+        model.lines[line.id] = Line(line.id, line.a, line.b,
+                                    construction=line.construction)
         if line.selected:
             model.selection.add(line.id)
     for circle in data.circles:
-        model.circles[circle.id] = Circle(circle.id, circle.center, circle.radius)
+        model.circles[circle.id] = Circle(circle.id, circle.center, circle.radius,
+                                          construction=circle.construction)
         if circle.selected:
             model.selection.add(circle.id)
     for arc in data.arcs:
-        model.arcs[arc.id] = Arc(arc.id, arc.center, arc.start, arc.end)
+        model.arcs[arc.id] = Arc(arc.id, arc.center, arc.start, arc.end,
+                                 construction=arc.construction)
         if arc.selected:
             model.selection.add(arc.id)
     for cubic in data.cubics:
         model.cubics[cubic.id] = Cubic(cubic.id, cubic.p1, cubic.c1,
-                                       cubic.c2, cubic.p2)
+                                       cubic.c2, cubic.p2,
+                                       construction=cubic.construction)
         if cubic.selected:
             model.selection.add(cubic.id)
     for c in data.constraints:
@@ -220,12 +228,14 @@ def save_model(model: SketchModel, obj) -> None:
             item.a = line.a
             item.b = line.b
             item.selected = line.id in model.selection
+            item.construction = line.construction
         for circle in model.circles.values():
             item = data.circles.add()
             item.id = circle.id
             item.center = circle.center
             item.radius = circle.radius
             item.selected = circle.id in model.selection
+            item.construction = circle.construction
         for arc in model.arcs.values():
             item = data.arcs.add()
             item.id = arc.id
@@ -233,6 +243,7 @@ def save_model(model: SketchModel, obj) -> None:
             item.start = arc.start
             item.end = arc.end
             item.selected = arc.id in model.selection
+            item.construction = arc.construction
         for cubic in model.cubics.values():
             item = data.cubics.add()
             item.id = cubic.id
@@ -241,6 +252,7 @@ def save_model(model: SketchModel, obj) -> None:
             item.c2 = cubic.c2
             item.p2 = cubic.p2
             item.selected = cubic.id in model.selection
+            item.construction = cubic.construction
         for c in model.constraints.values():
             item = data.constraints.add()
             item.id = c.id

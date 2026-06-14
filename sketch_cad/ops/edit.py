@@ -127,6 +127,35 @@ class SKETCHCAD_OT_delete_selected(bpy.types.Operator):
         return {'FINISHED'}
 
 
+class SKETCHCAD_OT_toggle_construction(bpy.types.Operator):
+    bl_idname = "sketch_cad.toggle_construction"
+    bl_label = "Costruzione on/off"
+    bl_description = (
+        "Inverte il flag 'costruzione' sulle entità selezionate: le guide "
+        "restano per snap e vincoli ma non formano profili"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.sketch_cad.is_sketch
+
+    def execute(self, context):
+        obj = context.active_object
+        model = props.load_model(obj)
+        n = model.set_construction(model.selection)
+        if n == 0:
+            self.report({'WARNING'},
+                        "Seleziona linee, cerchi, archi o curve da convertire")
+            return {'CANCELLED'}
+        props.save_model(model, obj)
+        convert.rebuild_profile_mesh(obj)
+        context.area.tag_redraw()
+        self.report({'INFO'}, f"Costruzione invertita su {n} entità")
+        return {'FINISHED'}
+
+
 class SKETCHCAD_OT_trim(bpy.types.Operator):
     bl_idname = "sketch_cad.trim"
     bl_label = "Taglia (trim)"
@@ -336,6 +365,7 @@ class SKETCHCAD_OT_move_point(bpy.types.Operator):
 _classes = (
     SKETCHCAD_OT_select,
     SKETCHCAD_OT_delete_selected,
+    SKETCHCAD_OT_toggle_construction,
     SKETCHCAD_OT_trim,
     SKETCHCAD_OT_move_point,
 )

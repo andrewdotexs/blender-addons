@@ -583,6 +583,36 @@ def test_sketch_cad_persistenza(module_name):
         "il punto proiettato (bloccato) non deve muoversi"
     print("OK: sketch_cad proietta geometria (riferimenti bloccati)")
 
+    # Slice 18: linee di costruzione — escluse dai profili, round-trip nel .blend
+    bpy.ops.sketch_cad.new_sketch()
+    obj10 = bpy.context.view_layer.objects.active
+    obj10_name = obj10.name
+    model30 = pkg.props.load_model(obj10)
+    pa30 = model30.add_point(0.0, 0.0)
+    pb30 = model30.add_point(2.0, 0.0)
+    pc30 = model30.add_point(1.0, 1.5)
+    base30 = model30.add_line(pa30, pb30, construction=True)  # base di costruzione
+    model30.add_line(pb30, pc30)
+    model30.add_line(pc30, pa30)
+    pkg.props.save_model(model30, obj10)
+    n = pkg.convert.rebuild_profile_mesh(obj10)
+    assert n == 0, f"il lato di costruzione doveva aprire il profilo: {n} profili"
+
+    # round-trip del flag nel .blend
+    bpy.ops.wm.save_as_mainfile(filepath=str(blend_path))
+    bpy.ops.wm.open_mainfile(filepath=str(blend_path))
+    obj10 = bpy.data.objects[obj10_name]
+    model31 = pkg.props.load_model(obj10)
+    assert model31.lines[base30].construction, "flag construction non persistito"
+
+    # toggle a geometria piena: il profilo chiude
+    bpy.context.view_layer.objects.active = obj10
+    model31.set_construction({base30}, value=False)
+    pkg.props.save_model(model31, obj10)
+    n = pkg.convert.rebuild_profile_mesh(obj10)
+    assert n == 1, f"il triangolo pieno doveva chiudere un profilo: {n}"
+    print("OK: sketch_cad linee di costruzione (escluse dai profili + round-trip)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

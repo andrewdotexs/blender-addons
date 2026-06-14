@@ -26,6 +26,7 @@ class Line:
     id: int
     a: int  # id del punto iniziale
     b: int  # id del punto finale
+    construction: bool = False  # guida: snap e vincoli sì, profili no
 
 
 @dataclass
@@ -33,6 +34,7 @@ class Circle:
     id: int
     center: int     # id del punto centro
     radius: float
+    construction: bool = False
 
 
 @dataclass
@@ -41,6 +43,7 @@ class Arc:
     center: int  # id punto centro
     start: int   # id punto iniziale
     end: int     # id punto finale (percorso CCW da start a end)
+    construction: bool = False
 
 
 @dataclass
@@ -50,6 +53,7 @@ class Cubic:
     c1: int  # maniglia di p1
     c2: int  # maniglia di p2
     p2: int  # ancora finale
+    construction: bool = False
 
 
 class SketchModel:
@@ -84,7 +88,7 @@ class SketchModel:
         self.points[pid] = Point(pid, u, v)
         return pid
 
-    def add_line(self, a: int, b: int) -> int | None:
+    def add_line(self, a: int, b: int, *, construction: bool = False) -> int | None:
         """Aggiunge un segmento tra due punti esistenti e ne ritorna l'id.
 
         Ritorna None per segmenti degeneri (a == b); se la coppia di punti
@@ -98,20 +102,22 @@ class SketchModel:
             if {line.a, line.b} == {a, b}:
                 return line.id
         lid = self._new_id()
-        self.lines[lid] = Line(lid, a, b)
+        self.lines[lid] = Line(lid, a, b, construction=construction)
         return lid
 
-    def add_circle(self, center: int, radius: float) -> int:
+    def add_circle(self, center: int, radius: float, *,
+                   construction: bool = False) -> int:
         """Aggiunge un cerchio con centro in un punto esistente."""
         if center not in self.points:
             raise KeyError(f"Punto inesistente: {center}")
         if radius <= 1e-9:
             raise ValueError("Il raggio deve essere positivo")
         cid = self._new_id()
-        self.circles[cid] = Circle(cid, center, radius)
+        self.circles[cid] = Circle(cid, center, radius, construction=construction)
         return cid
 
-    def add_arc(self, center: int, start: int, end: int) -> int:
+    def add_arc(self, center: int, start: int, end: int, *,
+                construction: bool = False) -> int:
         """Aggiunge un arco CCW da start a end attorno a center."""
         for pid in (center, start, end):
             if pid not in self.points:
@@ -119,10 +125,11 @@ class SketchModel:
         if len({center, start, end}) != 3:
             raise ValueError("L'arco richiede tre punti distinti")
         aid = self._new_id()
-        self.arcs[aid] = Arc(aid, center, start, end)
+        self.arcs[aid] = Arc(aid, center, start, end, construction=construction)
         return aid
 
-    def add_cubic(self, p1: int, c1: int, c2: int, p2: int) -> int:
+    def add_cubic(self, p1: int, c1: int, c2: int, p2: int, *,
+                  construction: bool = False) -> int:
         """Aggiunge una curva di Bézier (ancore p1/p2, maniglie c1/c2)."""
         for pid in (p1, c1, c2, p2):
             if pid not in self.points:
@@ -130,8 +137,23 @@ class SketchModel:
         if p1 == p2:
             raise ValueError("La curva richiede ancore distinte")
         cid = self._new_id()
-        self.cubics[cid] = Cubic(cid, p1, c1, c2, p2)
+        self.cubics[cid] = Cubic(cid, p1, c1, c2, p2, construction=construction)
         return cid
+
+    def set_construction(self, ids: set[int], value=None) -> int:
+        """Imposta (o inverte, se value=None) il flag construction.
+
+        Agisce su linee, cerchi, archi e curve selezionati; ritorna quante
+        entità modificate.
+        """
+        count = 0
+        for store in (self.lines, self.circles, self.arcs, self.cubics):
+            for eid, ent in store.items():
+                if eid in ids:
+                    ent.construction = (not ent.construction
+                                        if value is None else bool(value))
+                    count += 1
+        return count
 
     def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
         """Aggiunge un vincolo e ne ritorna l'id.

@@ -69,11 +69,13 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         n_selected = (sum(1 for p in data.points if p.selected)
                       + sum(1 for l in data.lines if l.selected)
                       + sum(1 for c in data.circles if c.selected)
-                      + sum(1 for a in data.arcs if a.selected))
+                      + sum(1 for a in data.arcs if a.selected)
+                      + sum(1 for q in data.cubics if q.selected))
         row = box.row(align=True)
         row.operator("sketch_cad.select", icon='RESTRICT_SELECT_OFF')
         sub = row.row(align=True)
         sub.enabled = n_selected > 0
+        sub.operator("sketch_cad.toggle_construction", text="", icon='IPO_CONSTANT')
         sub.operator("sketch_cad.delete_selected", text="", icon='TRASH')
         if n_selected:
             box.label(text=f"{n_selected} entità selezionate")

@@ -45,12 +45,16 @@ def find_closed_loops(model: SketchModel) -> list[Loop]:
         adjacency.setdefault(a, []).append((b, kind, eid))
         adjacency.setdefault(b, []).append((a, kind, eid))
 
+    # la geometria di costruzione non partecipa ai profili
     for line in model.lines.values():
-        add_edge(LINE, line.id, line.a, line.b)
+        if not line.construction:
+            add_edge(LINE, line.id, line.a, line.b)
     for arc in model.arcs.values():
-        add_edge(ARC, arc.id, arc.start, arc.end)
+        if not arc.construction:
+            add_edge(ARC, arc.id, arc.start, arc.end)
     for cubic in model.cubics.values():
-        add_edge(CUBIC, cubic.id, cubic.p1, cubic.p2)
+        if not cubic.construction:
+            add_edge(CUBIC, cubic.id, cubic.p1, cubic.p2)
 
     # potatura iterativa delle foglie (code, segmenti appesi)
     leaves = [n for n, edges in adjacency.items() if len(edges) <= 1]

@@ -28,7 +28,9 @@ COL_SNAP = (0.3, 1.0, 0.45, 1.0)
 COL_LABEL = (1.0, 0.62, 0.1, 1.0)
 COL_DIM = (0.45, 0.75, 1.0, 0.95)  # quote: linee e testo
 COL_FIXED = (0.75, 0.45, 1.0, 1.0)  # punti bloccati (geometria proiettata)
+COL_CONSTRUCTION = (0.55, 0.6, 0.7, 0.7)  # geometria di costruzione (guide)
 FONT_SIZE = 16.0  # dimensione del testo di quote e glifi vincolo
+_DASH = 0.06  # lunghezza dash/gap della geometria di costruzione (unità world)
 
 # glifi ASCII-safe (niente simboli unicode: dipendono dal font UI)
 _CONSTRAINT_GLYPHS = {
@@ -62,6 +64,25 @@ def draw_points(coords, color, size=6.0):
     batch.draw(shader)
 
 
+def _dashed(coords, dash=_DASH):
+    """Spezza segmenti world (coppie a,b consecutive) in tratteggio."""
+    out = []
+    for i in range(0, len(coords) - 1, 2):
+        a, b = coords[i], coords[i + 1]
+        d = b - a
+        length = d.length
+        if length < 1e-9:
+            continue
+        u = d / length
+        t = 0.0
+        while t < length:
+            t_end = min(t + dash, length)
+            out.append(a + u * t)
+            out.append(a + u * t_end)
+            t += 2.0 * dash
+    return out
+
+
 def _draw_sketches():
     context = bpy.context
     sketches = [o for o in context.visible_objects if o.sketch_cad.is_sketch]
@@ -82,9 +103,15 @@ def _draw_sketches():
 
         line_coords = []
         line_coords_selected = []
+        line_coords_construction = []
 
-        def add_polyline(pts2d, selected, closed=False):
-            target = line_coords_selected if (is_active and selected) else line_coords
+        def add_polyline(pts2d, selected, construction=False, closed=False):
+            if is_active and selected:
+                target = line_coords_selected
+            elif construction:
+                target = line_coords_construction
+            else:
+                target = line_coords
             n = len(pts2d)
             last = n if closed else n - 1
             for i in range(last):
@@ -97,15 +124,19 @@ def _draw_sketches():
             b = world_points.get(line.b)
             if a is None or b is None:
                 continue
-            target = line_coords_selected if (is_active and line.selected) else line_coords
-            target += [a, b]
+            if is_active and line.selected:
+                line_coords_selected += [a, b]
+            elif line.construction:
+                line_coords_construction += [a, b]
+            else:
+                line_coords += [a, b]
 
         for circle in data.circles:
             center = local_points.get(circle.center)
             if center is None or circle.radius < 1e-9:
                 continue
             add_polyline(geom.circle_points(center, circle.radius, 48),
-                         circle.selected, closed=True)
+                         circle.selected, circle.construction, closed=True)
 
         for arc in data.arcs:
             center = local_points.get(arc.center)
@@ -113,7 +144,8 @@ def _draw_sketches():
             end = local_points.get(arc.end)
             if center is None or start is None or end is None:
                 continue
-            add_polyline(geom.arc_points(center, start, end), arc.selected)
+            add_polyline(geom.arc_points(center, start, end),
+                         arc.selected, arc.construction)
 
         handle_coords = []
         for cubic in data.cubics:
@@ -123,13 +155,16 @@ def _draw_sketches():
             p2 = local_points.get(cubic.p2)
             if None in (p1, c1, c2, p2):
                 continue
-            add_polyline(geom.cubic_points(p1, c1, c2, p2), cubic.selected)
+            add_polyline(geom.cubic_points(p1, c1, c2, p2),
+                         cubic.selected, cubic.construction)
             if is_active:  # guide delle maniglie
                 handle_coords += [world_points[cubic.p1], world_points[cubic.c1],
                                   world_points[cubic.p2], world_points[cubic.c2]]
         if handle_coords:
             draw_lines(handle_coords, (*COL_DIM[:3], 0.45), 1.0)
 
+        if line_coords_construction:
+            draw_lines(_dashed(line_coords_construction), COL_CONSTRUCTION, 1.5)
         if line_coords:
             draw_lines(line_coords, COL_LINE_ACTIVE if is_active else COL_LINE_OTHER, 2.0)
         if line_coords_selected:

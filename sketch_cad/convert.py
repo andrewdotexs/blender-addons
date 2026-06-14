@@ -31,7 +31,7 @@ def rebuild_profile_mesh(obj) -> int:
         if len(coords) >= 3:
             boundaries.append(coords)
     for circle in model.circles.values():
-        if circle.radius < 1e-9:
+        if circle.radius < 1e-9 or circle.construction:
             continue
         center = model.points[circle.center]
         boundaries.append(geom.circle_points((center.u, center.v), circle.radius))

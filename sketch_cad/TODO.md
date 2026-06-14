@@ -20,6 +20,12 @@
 
 - 🔜 **Diventa la feature "Dividi" (punto 3 qui sotto)** — Disegnando B dal punto medio di A, il segmento A NON si divide in A' e A'': il punto medio è un punto *vincolato sopra* A, che resta un'unica entità (è ciò che mantiene la parametricità). Per questo "il punto medio di A'" non esiste. Soluzione: operatore esplicito **Dividi** (lo Split/Break dei CAD) — vedi sotto.
 
+- Errore funzionalità "Curva"
+![err001](..\static\images\err001.png) 
+
+- Se vengono creati due o più profili chiusi (come in foto), permettere l'estrusione di tutti i profili con la possibilità di applicare e/o modificare il valore in altezza per ciascuno
+![bug004](..\static\images\bug004.png)
+
 ## Migliorie (priorità media)
 
 - ✅ **Risolto (Slice 10)** — Aggiungere lo snap dei vertici anche quando si spostano tramite la funzione "Muovi punto"
@@ -33,6 +39,10 @@
 
 - ✅ **Risolto (Slice 15, a737880)** — Ingrandire il font delle dimensioni
   → *13 → 16 px (costante FONT_SIZE in overlay.py)*
+
+- Aggiungere una lista di tutti i profili chiusi con la possibilità di rimuoverli
+
+- Aggiungere una ricerca parametri nella sezione parametri
 
 ## Nuove funzionalità (**prima di implementarle ragioniamo assieme**) (priorità bassa)
 
@@ -48,8 +58,9 @@
    Operatore "Proietta": click su un lato o un vertice di una mesh 3D esistente (es. il solido sotto uno sketch-su-faccia) → l'elemento viene proiettato sul piano dello sketch e diventa una *entità vera* dello sketch (linea/punto), **bloccata** con un nuovo vincolo "Bloccato" (il riferimento non si muove). Da lì: snap, vincoli e quote verso il solido esistente.
    → *implementato: tool modale con priorità vertice > lato, merge dei punti condivisi (lati adiacenti riusano il vertice), punti bloccati in viola e immuni al drag*
 
-2. **Linee di costruzione**
+2. ✅ **Risolto (Slice 18)** — **Linee di costruzione**
    Flag `construction` sulle entità: disegnate tratteggiate/colorate diverse, **escluse dai profili** (niente estrusione) ma piene partecipanti a snap e vincoli. Toggle nel tool di disegno o nel pannello per convertire entità esistenti.
+   → *implementato: flag su linee/cerchi/archi/curve; tratteggiate in viewport; escluse da find_closed_loops e dai cerchi-profilo; tasto `C` nei 4 tool di disegno + operatore "Costruzione on/off" sulla selezione*
 
 3. **Dividi (Split/Break)**
    Operatore esplicito che spezza una linea (o un arco) nel punto cliccato, creando due entità reali con un punto condiviso — risolve il caso "voglio il punto medio di metà segmento": prima dividi A in A′/A″, poi i loro punti medi esistono. (La matematica c'è già nel trim: è un taglio senza rimozione. I vincoli sull'entità divisa vengono rimossi, come nel trim.)
