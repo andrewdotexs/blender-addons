@@ -88,6 +88,8 @@ def solve(model: SketchModel, dragged: dict[int, tuple[float, float]] | None = N
             needed_lines.add(c.b)
         elif c.type in (C.POINT_LINE_TYPES | C.CURVE_LINE_TYPES):
             needed_lines.add(c.b)
+        elif c.type in C.SYMMETRIC_TYPES:
+            needed_lines.add(c.c)  # l'asse di simmetria
     line_handles: dict[int, int] = {}
     for lid in needed_lines:
         line = model.lines[lid]
@@ -179,6 +181,20 @@ def _add_constraint(system, workplane, model, point_handles, line_handles,
     if c.type == C.POINT_ON_CIRCLE:
         return system.addPointOnCircle(
             point_handles[c.a], circular_handles[c.b], _GROUP_SKETCH)
+
+    if c.type == C.SYMMETRIC:
+        # addSymmetricLine è inaffidabile in questo build (ignora l'asse):
+        # equivalente geometrico → il segmento p1-p2 ha il punto medio
+        # sull'asse ed è perpendicolare all'asse.
+        axis = line_handles[c.c]
+        seg = system.addLineSegment(point_handles[c.a], point_handles[c.b],
+                                    _GROUP_SKETCH)
+        pa, pb = model.points[c.a], model.points[c.b]
+        mid = system.addPoint2dV(workplane, (pa.u + pb.u) / 2,
+                                 (pa.v + pb.v) / 2, _GROUP_SKETCH)
+        system.addMidPoint(mid, seg, workplane, _GROUP_SKETCH)
+        system.addPointOnLine(mid, axis, workplane, _GROUP_SKETCH)
+        return system.addPerpendicular(seg, axis, workplane, _GROUP_SKETCH)
 
     if c.type == C.TANGENT:
         line = model.lines[c.b]

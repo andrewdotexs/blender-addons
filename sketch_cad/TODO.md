@@ -71,8 +71,8 @@
 
 4. **Altre funzionalità CAD da valutare** (in lavorazione, ordine valore/sforzo):
    - ✅ **Fillet/chamfer 2D (Slice 21)** — raccordo (arco tangente) e smusso (segmento) sull'angolo tra due linee
-   - **Simmetria/mirror** — vincolo symmetric di SolveSpace rispetto a una linea  ← prossimo
-   - **Revolve** — solido di rivoluzione attorno a un asse, in alternativa all'estrusione (node group analogo)
+   - ✅ **Simmetria/mirror (Slice 22)** — operazione Specchia (copia speculare) + vincolo Simmetrico (decomposto: addSymmetricLine rotto in py-slvs)
+   - **Revolve** — solido di rivoluzione attorno a un asse, in alternativa all'estrusione (node group analogo)  ← prossimo
    - **Offset di profilo** — il profilo parallelo a distanza d (interno/esterno)
    - **Pattern lineari/circolari** — ripetizione di entità con passo/conteggio parametrico
    - **Export DXF** — esportazione 2D dello sketch per officina/laser

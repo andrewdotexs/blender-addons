@@ -392,6 +392,98 @@ class SKETCHCAD_OT_constrain_tangent(bpy.types.Operator):
         return status
 
 
+class SKETCHCAD_OT_constrain_symmetric(bpy.types.Operator):
+    bl_idname = "sketch_cad.constrain_symmetric"
+    bl_label = "Vincolo simmetrico"
+    bl_description = (
+        "Rende due punti simmetrici rispetto a un asse: click sui due punti, "
+        "poi sulla linea-asse"
+    )
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return (obj is not None and obj.sketch_cad.is_sketch
+                and solver.available())
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != 'VIEW_3D':
+            self.report({'WARNING'}, "Da lanciare nella viewport 3D")
+            return {'CANCELLED'}
+        self.obj = context.active_object
+        self.p1 = None
+        self.p2 = None
+        context.window_manager.modal_handler_add(self)
+        context.window.cursor_modal_set('CROSSHAIR')
+        context.workspace.status_text_set(
+            "Simmetrico: click sul primo punto | Click dx / Esc: annulla")
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}:
+            return {'PASS_THROUGH'}
+        if event.value == 'PRESS':
+            if event.type == 'LEFTMOUSE':
+                return self._click(context, event)
+            if event.type in {'RIGHTMOUSE', 'ESC'}:
+                return self._finish(context, {'CANCELLED'})
+        return {'RUNNING_MODAL'}
+
+    def _click(self, context, event):
+        model = props.load_model(self.obj)
+        if self.p1 is None or self.p2 is None:
+            pid = pick.point_under_mouse(context, event, self.obj, model)
+            if pid is None or pid == self.p1:
+                return {'RUNNING_MODAL'}
+            if self.p1 is None:
+                self.p1 = pid
+                model.selection = {pid}
+                props.save_model(model, self.obj)
+                context.workspace.status_text_set(
+                    "Simmetrico: click sul secondo punto | Click dx / Esc: annulla")
+            else:
+                self.p2 = pid
+                model.selection = {self.p1, pid}
+                props.save_model(model, self.obj)
+                context.workspace.status_text_set(
+                    "Simmetrico: click sulla linea-asse | Click dx / Esc: annulla")
+            context.area.tag_redraw()
+            return {'RUNNING_MODAL'}
+
+        axis = pick.line_under_mouse(context, event, self.obj, model)
+        if axis is None:
+            return {'RUNNING_MODAL'}
+        try:
+            cid = model.add_constraint(C.SYMMETRIC, self.p1, self.p2, c=axis)
+        except (KeyError, ValueError) as error:
+            model.selection.clear()
+            props.save_model(model, self.obj)
+            self.report({'ERROR'}, str(error))
+            return self._finish(context, {'CANCELLED'})
+        model.selection.clear()
+        props.save_model(model, self.obj)
+        result = convert.resolve_and_update(self.obj)
+        if not result.ok:
+            model.remove_constraint(cid)
+            props.save_model(model, self.obj)
+            self.report({'ERROR'}, f"Vincolo rifiutato: {result.message}")
+            return self._finish(context, {'CANCELLED'})
+        self.report({'INFO'}, f"Simmetria applicata (gradi di libertà: {result.dof})")
+        return self._finish(context, {'FINISHED'})
+
+    def _finish(self, context, status):
+        if status == {'CANCELLED'}:
+            model = props.load_model(self.obj)
+            if model.selection:
+                model.selection.clear()
+                props.save_model(model, self.obj)
+        context.window.cursor_modal_restore()
+        context.workspace.status_text_set(None)
+        context.area.tag_redraw()
+        return status
+
+
 class SKETCHCAD_OT_remove_constraint(bpy.types.Operator):
     bl_idname = "sketch_cad.remove_constraint"
     bl_label = "Rimuovi vincolo"
@@ -424,6 +516,7 @@ _classes = (
     SKETCHCAD_OT_constrain_angle,
     SKETCHCAD_OT_constrain_radius,
     SKETCHCAD_OT_constrain_tangent,
+    SKETCHCAD_OT_constrain_symmetric,
     SKETCHCAD_OT_remove_constraint,
 )
 

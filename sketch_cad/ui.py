@@ -66,6 +66,7 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
         row = box.row(align=True)
         row.operator("sketch_cad.fillet", text="Raccordo", icon='SPHERECURVE')
         row.operator("sketch_cad.chamfer", text="Smusso", icon='MOD_BEVEL')
+        box.operator("sketch_cad.mirror", icon='MOD_MIRROR')
         box.operator("sketch_cad.project_geometry", icon='MOD_SHRINKWRAP')
 
         n_selected = (sum(1 for p in data.points if p.selected)
@@ -100,6 +101,8 @@ class SKETCHCAD_PT_main(bpy.types.Panel):
             row = cons.row(align=True)
             row.operator("sketch_cad.constrain_radius", text="Raggio")
             row.operator("sketch_cad.constrain_tangent", text="Tangente")
+            row = cons.row(align=True)
+            row.operator("sketch_cad.constrain_symmetric", text="Simmetrici")
             row = cons.row(align=True)
             row.operator("sketch_cad.edit_dimension", icon='DRIVER_DISTANCE')
             row.operator("sketch_cad.move_dimension", text="", icon='ARROW_LEFTRIGHT')

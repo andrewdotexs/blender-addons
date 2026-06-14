@@ -11,7 +11,7 @@ from . import expr
 from .constraints import (CIRCULAR_TYPES, COINCIDENT, CURVE_LINE_TYPES,
                           LINE_LINE_TYPES, POINT_CIRCULAR_TYPES,
                           POINT_LINE_TYPES, POINT_POINT_TYPES, POINT_TYPES,
-                          TYPES, Constraint)
+                          SYMMETRIC_TYPES, TYPES, Constraint)
 
 
 @dataclass
@@ -155,14 +155,15 @@ class SketchModel:
                     count += 1
         return count
 
-    def add_constraint(self, ctype: str, a: int, b: int = 0, *, value: float = 0.0) -> int:
+    def add_constraint(self, ctype: str, a: int, b: int = 0, *,
+                       value: float = 0.0, c: int = 0) -> int:
         """Aggiunge un vincolo e ne ritorna l'id.
 
         Per COINCIDENT a e b sono id di punti; per i vincoli a due linee
         (PARALLEL, PERPENDICULAR, EQUAL_LENGTH, ANGLE) a e b sono id di
-        linee; per gli altri tipi a è l'id della linea vincolata.
-        Un duplicato esatto (stesso tipo sulle stesse entità) ritorna
-        l'id del vincolo esistente.
+        linee; per SYMMETRIC a e b sono punti e c è l'asse (linea); per gli
+        altri tipi a è l'id della linea vincolata. Un duplicato esatto
+        (stesso tipo sulle stesse entità) ritorna l'id del vincolo esistente.
         """
         if ctype not in TYPES:
             raise ValueError(f"Tipo vincolo sconosciuto: {ctype}")
@@ -220,14 +221,22 @@ class SketchModel:
         elif ctype in POINT_TYPES:
             if a not in self.points:
                 raise KeyError(f"Punto inesistente: {a}")
+        elif ctype in SYMMETRIC_TYPES:
+            if a not in self.points or b not in self.points:
+                raise KeyError(f"Punto inesistente: {a if a not in self.points else b}")
+            if a == b:
+                raise ValueError(f"{ctype} richiede due punti distinti")
+            if c not in self.lines:
+                raise KeyError(f"Asse (linea) inesistente: {c}")
         else:
             if a not in self.lines:
                 raise KeyError(f"Linea inesistente: {a}")
-        for c in self.constraints.values():
-            if c.type == ctype and {c.a, c.b} == {a, b}:
-                return c.id
+        for existing in self.constraints.values():
+            if (existing.type == ctype and {existing.a, existing.b} == {a, b}
+                    and existing.c == c):
+                return existing.id
         cid = self._new_id()
-        self.constraints[cid] = Constraint(cid, ctype, a, b, value)
+        self.constraints[cid] = Constraint(cid, ctype, a, b, value, c=c)
         return cid
 
     def remove_constraint(self, cid: int) -> None:
@@ -360,6 +369,10 @@ class SketchModel:
                     doomed_constraints.add(c.id)
             elif c.type in POINT_TYPES:
                 if c.a not in self.points:
+                    doomed_constraints.add(c.id)
+            elif c.type in SYMMETRIC_TYPES:
+                if (c.a not in self.points or c.b not in self.points
+                        or c.c not in self.lines):
                     doomed_constraints.add(c.id)
             elif c.a not in self.lines:
                 doomed_constraints.add(c.id)

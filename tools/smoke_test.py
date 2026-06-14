@@ -696,6 +696,29 @@ def test_sketch_cad_persistenza(module_name):
     assert abs(ctr.u - 1.0) < 1e-6 and abs(ctr.v - 1.0) < 1e-6, "centro raccordo errato"
     print("OK: sketch_cad Raccordo/Smusso (fillet tangente)")
 
+    # Slice 22: Mirror — copia speculare rispetto a un asse verticale
+    bpy.ops.sketch_cad.new_sketch()
+    obj14 = bpy.context.view_layer.objects.active
+    model39 = pkg.props.load_model(obj14)
+    axa = model39.add_point(0.0, -5.0)
+    axb = model39.add_point(0.0, 5.0)
+    axis = model39.add_line(axa, axb)        # asse verticale x=0
+    la = model39.add_point(1.0, 0.0)
+    lb = model39.add_point(3.0, 1.0)
+    line = model39.add_line(la, lb)
+    pkg.props.save_model(model39, obj14)
+
+    model40 = pkg.props.load_model(obj14)
+    n = pkg.core.mirror.mirror_entities(model40, axis, {line})
+    assert n == 1, "mirror non ha creato la copia"
+    pkg.props.save_model(model40, obj14)
+    model41 = pkg.props.load_model(obj14)
+    assert len(model41.lines) == 3, "copia speculare non persistita"
+    coords = {(round(p.u, 4), round(p.v, 4)) for p in model41.points.values()}
+    assert (-1.0, 0.0) in coords and (-3.0, 1.0) in coords, \
+        "punti riflessi assenti"
+    print("OK: sketch_cad Mirror (copia speculare rispetto a un asse)")
+
 
 FUNCTIONAL_TESTS = {
     "sketch_cad": test_sketch_cad_persistenza,

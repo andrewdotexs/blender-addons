@@ -80,6 +80,7 @@ blender --background --factory-startup --python-exit-code 1 --python tools/smoke
 - [x] **Slice 19** — profili multipli: riconoscimento delle facce di un grafo planare (regioni che condividono un lato/vertice, es. due triangoli con la diagonale); estrusione di tutti i profili con **altezza per-profilo** (attributo per-faccia → Geometry Nodes) ed esclusione singola; lista profili nel pannello
 - [x] **Slice 20** — Dividi (split/break): spezza una linea o un arco nel punto cliccato in due entità reali con un punto condiviso (eredita il flag costruzione, rimuove i vincoli dell'entità divisa); così il "punto medio di metà segmento" diventa geometria vera
 - [x] **Slice 21** — Raccordo (fillet) e Smusso (chamfer): click sul vertice tra due linee → arco tangente (fillet, raggio) o segmento (chamfer, distanza); i lati si accorciano ai punti di tangenza, il vertice vivo sparisce
+- [x] **Slice 22** — Simmetria/Mirror: operazione **Specchia** (copia speculare delle entità selezionate rispetto a un asse) e **vincolo Simmetrico** parametrico tra due punti rispetto a una linea (`addSymmetricLine` è rotto in questo build di py-slvs → decomposto in midpoint-su-asse + perpendicolarità)
 
 Roadmap base completata. Prossime direzioni possibili: fillet/chamfer 2D,
 pattern (lineari/circolari), offset di profilo, export DXF, drag del raggio,

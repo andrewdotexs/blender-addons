@@ -174,6 +174,7 @@ class SketchConstraintProp(bpy.types.PropertyGroup):
         subtype='ANGLE', update=_on_constraint_value_update)
     offset: bpy.props.FloatProperty(default=0.3)  # posizione linea di quota
     param: bpy.props.StringProperty()  # nome del parametro legato ("" = nessuno)
+    c: bpy.props.IntProperty()  # terzo riferimento (asse) per SYMMETRIC
 
 
 class SketchCadObjectData(bpy.types.PropertyGroup):
@@ -228,7 +229,7 @@ def load_model(obj) -> SketchModel:
     for c in data.constraints:
         value = math.degrees(c.value_angle) if c.type == ANGLE else c.value
         model.constraints[c.id] = Constraint(
-            c.id, c.type, c.a, c.b, value, offset=c.offset, param=c.param)
+            c.id, c.type, c.a, c.b, value, offset=c.offset, param=c.param, c=c.c)
     model.next_id = max(data.next_id, 1)
     return model
 
@@ -290,6 +291,7 @@ def save_model(model: SketchModel, obj) -> None:
                 item.value_angle = math.radians(c.value)
             item.offset = c.offset
             item.param = c.param
+            item.c = c.c
         data.next_id = model.next_id
 
 
